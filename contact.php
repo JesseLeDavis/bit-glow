@@ -12,9 +12,7 @@ ini_set('error_log', __DIR__ . '/php_errors.log'); // Error log file
 
 // Set headers for JSON response
 header('Content-Type: application/json');
-header('Access-Control-Allow-Origin: *'); // Allow from anywhere (or specify your domain)
-header('Access-Control-Allow-Methods: POST, OPTIONS');
-header('Access-Control-Allow-Headers: Content-Type');
+// No CORS headers: the site and admin panel call this endpoint same-origin.
 
 // Handle preflight OPTIONS request
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {

@@ -15,6 +15,13 @@
 # Block access to .claude/
 RedirectMatch 403 ^/\.claude/
 
+# Internal docs and planning notes live in the repo but must not be served
+RedirectMatch 403 ^/docs/
+<FilesMatch "\.(md|csv)$">
+    Order Allow,Deny
+    Deny from all
+</FilesMatch>
+
 # Custom 404 page
 ErrorDocument 404 /404.html
 
@@ -24,6 +31,12 @@ ErrorDocument 404 /404.html
     Header set X-Frame-Options "SAMEORIGIN"
     Header set X-XSS-Protection "1; mode=block"
     Header set Referrer-Policy "strict-origin-when-cross-origin"
+    Header set Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
+    # HSTS: browsers only honor this over HTTPS. No includeSubDomains, so subdomains aren't forced.
+    Header always set Strict-Transport-Security "max-age=31536000"
+    # 'unsafe-inline' for scripts is needed for now: admin.js renders inline onclick handlers
+    # and pages have small inline scripts. Still restricts origins, framing, forms and plugins.
+    Header set Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; form-action 'self'; frame-ancestors 'self'; base-uri 'self'; object-src 'none'"
 </IfModule>
 
 # Cache static assets

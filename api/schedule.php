@@ -11,9 +11,7 @@ require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/config.php';
 
 header('Content-Type: application/json');
-header('Access-Control-Allow-Origin: *');
-header('Access-Control-Allow-Methods: GET, POST, OPTIONS');
-header('Access-Control-Allow-Headers: Content-Type');
+// No CORS headers: the site and admin panel call this endpoint same-origin.
 
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
     http_response_code(200);
@@ -96,19 +94,20 @@ function handleBook() {
     }
 
     $data = json_decode(file_get_contents('php://input'), true);
-    $name = trim($data['name'] ?? '');
-    $email = trim($data['email'] ?? '');
-    $phone = trim($data['phone'] ?? '');
+    // Strip control characters (incl. CR/LF) so values can't break email headers
+    $name = trim(preg_replace('/[\x00-\x1F\x7F]/u', ' ', (string)($data['name'] ?? '')));
+    $email = trim((string)($data['email'] ?? ''));
+    $phone = trim((string)($data['phone'] ?? ''));
     $phoneDigits = preg_replace('/\D/', '', $phone);
-    $date = $data['date'] ?? '';
-    $startTime = $data['start_time'] ?? '';
+    $date = (string)($data['date'] ?? '');
+    $startTime = (string)($data['start_time'] ?? '');
 
     // Validate
     $errors = [];
     if (strlen($name) < 2) $errors[] = 'Name must be at least 2 characters';
     if (strlen($name) > 100) $errors[] = 'Name is too long';
     if (!filter_var($email, FILTER_VALIDATE_EMAIL)) $errors[] = 'Valid email is required';
-    if (strlen($phone) > 20 || !preg_match('/^[0-9()+.\-\s]+$/', $phone) || strlen($phoneDigits) < 10 || strlen($phoneDigits) > 15) $errors[] = 'Valid phone number with area code is required';
+    if (strlen($phone) > 20 || !preg_match('/^[0-9()+. \-]+$/', $phone) || strlen($phoneDigits) < 10 || strlen($phoneDigits) > 15) $errors[] = 'Valid phone number with area code is required';
     if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) $errors[] = 'Valid date is required';
     if (!preg_match('/^\d{2}:\d{2}$/', $startTime)) $errors[] = 'Valid start time is required';
 
@@ -127,20 +126,17 @@ function handleBook() {
 
     $endTime = computeEndTime($startTime);
     $ip = $_SERVER['REMOTE_ADDR'] ?? '';
-    $safeName = htmlspecialchars($name, ENT_QUOTES, 'UTF-8');
-    $safeEmail = htmlspecialchars($email, ENT_QUOTES, 'UTF-8');
-    $safePhone = htmlspecialchars($phone, ENT_QUOTES, 'UTF-8');
 
     $db = getDB();
     $stmt = $db->prepare("INSERT INTO bookings (name, email, phone, date, start_time, end_time, ip_address) VALUES (?, ?, ?, ?, ?, ?, ?)");
-    $stmt->execute([$safeName, $safeEmail, $safePhone, $date, $startTime, $endTime, $ip]);
+    $stmt->execute([$name, $email, $phone, $date, $startTime, $endTime, $ip]);
     $id = $db->lastInsertId();
 
     $booking = [
         'id' => (int)$id,
-        'name' => $safeName,
-        'email' => $safeEmail,
-        'phone' => $safePhone,
+        'name' => $name,
+        'email' => $email,
+        'phone' => $phone,
         'date' => $date,
         'start_time' => $startTime,
         'end_time' => $endTime,
@@ -302,11 +298,15 @@ a{color:#00e5cc}
 HTML;
 }
 
+function h($s) {
+    return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8');
+}
+
 function sendBookingConfirmationEmail($booking) {
     $date = formatDateLong($booking['date']);
     $time = formatTime12($booking['start_time']) . ' – ' . formatTime12($booking['end_time']) . ' PT';
 
-    $body = "<p>Hi {$booking['name']},</p>
+    $body = "<p>Hi " . h($booking['name']) . ",</p>
         <p>Your call has been requested!</p>
         <div class='highlight'>
             <div class='detail'><span class='label'>Date:</span> $date</div>
@@ -327,12 +327,15 @@ function sendBookingConfirmationEmail($booking) {
 
 function sendBookingOwnerNotification($booking) {
     $tel = preg_replace('/[^0-9+]/', '', $booking['phone']);
+    $name = h($booking['name']);
+    $email = h($booking['email']);
+    $phone = h($booking['phone']);
     $date = formatDateLong($booking['date']);
     $time = formatTime12($booking['start_time']) . ' – ' . formatTime12($booking['end_time']) . ' PT';
 
-    $body = "<div class='detail'><span class='label'>Name:</span> {$booking['name']}</div>
-        <div class='detail'><span class='label'>Email:</span> {$booking['email']}</div>
-        <div class='detail'><span class='label'>Phone:</span> <a href='tel:{$tel}'>{$booking['phone']}</a></div>
+    $body = "<div class='detail'><span class='label'>Name:</span> {$name}</div>
+        <div class='detail'><span class='label'>Email:</span> {$email}</div>
+        <div class='detail'><span class='label'>Phone:</span> <a href='tel:{$tel}'>{$phone}</a></div>
         <div class='highlight'>
             <div class='detail'><span class='label'>Date:</span> $date</div>
             <div class='detail'><span class='label'>Time:</span> $time</div>
@@ -345,5 +348,5 @@ function sendBookingOwnerNotification($booking) {
     $headers .= "MIME-Version: 1.0\r\n";
     $headers .= "Content-Type: text/html; charset=UTF-8\r\n";
 
-    @mail(CONTACT_EMAIL, "New Call Request — {$booking['name']} on $date", $html, $headers);
+    @mail(CONTACT_EMAIL, "New Call Request — " . mb_substr($booking['name'], 0, 60) . " on $date", $html, $headers);
 }
