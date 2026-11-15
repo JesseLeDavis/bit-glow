@@ -1,6 +1,6 @@
 # BitGlow
 
-> BitGlow is a web design studio in Salem, Oregon, run by developer Jesse Le Davis. It builds custom websites, online stores and booking tools for small businesses, and offers monthly care plans for hosting, updates and local SEO. Clients work directly with the developer.
+> BitGlow is a web design studio in Salem, Oregon, run by developer Jesse Davis. It builds custom websites, online stores and booking tools for small businesses, and offers monthly care plans for hosting, updates and local SEO. Clients work directly with the developer.
 
 ## Services
 

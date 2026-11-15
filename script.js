@@ -255,7 +255,7 @@ const SCHEDULE_API = '/api/schedule.php'; // PHP backend on Hostinger
         const now = new Date();
         currentMonth = now.getMonth();
         currentYear = now.getFullYear();
-        showStep(1);
+        showStep(1, false);
         loadMonth();
         closeBtn.focus();
     }
@@ -272,7 +272,9 @@ const SCHEDULE_API = '/api/schedule.php'; // PHP backend on Hostinger
     // Focus trap — keep Tab cycling within the modal
     modal.addEventListener('keydown', (e) => {
         if (e.key !== 'Tab') return;
-        const focusable = modal.querySelectorAll('button:not([disabled]), input:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])');
+        // Only visible elements: hidden steps' buttons would otherwise break the wrap-around
+        const focusable = Array.from(modal.querySelectorAll('button:not([disabled]), input:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'))
+            .filter(el => el.offsetParent !== null);
         if (focusable.length === 0) return;
         const first = focusable[0];
         const last = focusable[focusable.length - 1];
@@ -288,7 +290,7 @@ const SCHEDULE_API = '/api/schedule.php'; // PHP backend on Hostinger
     function resetModal() {
         selectedDate = null;
         selectedSlot = null;
-        showStep(1);
+        showStep(1, false);
         statusEl.style.display = 'none';
         schedForm.style.display = '';
         schedForm.reset();
@@ -303,7 +305,7 @@ const SCHEDULE_API = '/api/schedule.php'; // PHP backend on Hostinger
 
     // ── Step navigation ──
 
-    function showStep(n) {
+    function showStep(n, moveFocus = true) {
         step1.style.display = n === 1 ? 'block' : 'none';
         step2.style.display = n === 2 ? 'block' : 'none';
         step3.style.display = n === 3 ? 'block' : 'none';
@@ -313,6 +315,14 @@ const SCHEDULE_API = '/api/schedule.php'; // PHP backend on Hostinger
             if (isActive) d.setAttribute('aria-current', 'step');
             else d.removeAttribute('aria-current');
         });
+        // Move focus to the new step's heading so keyboard and screen reader users follow along
+        if (moveFocus) {
+            const label = [step1, step2, step3][n - 1].querySelector('.schedule-label');
+            if (label) {
+                label.setAttribute('tabindex', '-1');
+                label.focus({ preventScroll: true });
+            }
+        }
     }
 
     backToCalBtn.addEventListener('click', () => showStep(1));
@@ -475,7 +485,8 @@ const SCHEDULE_API = '/api/schedule.php'; // PHP backend on Hostinger
                 statusEl.style.display = 'block';
                 schedForm.style.display = 'none';
             } else {
-                throw new Error(result.error || 'Booking failed');
+                const details = Array.isArray(result.details) ? result.details.join('. ') : '';
+                throw new Error(details || result.error || 'Booking failed');
             }
         } catch (error) {
             statusEl.className = 'schedule-status error';

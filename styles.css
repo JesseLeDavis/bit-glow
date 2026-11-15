@@ -13,7 +13,7 @@
     --border-hover: #3a4554;
     --text: #e8ecf1;
     --text-2: #a9b4c2;
-    --text-3: #7d8896;
+    --text-3: #848f9d;
     --accent: #ff6b35;
     --accent-hover: #ff7d4d;
     --accent-soft: rgba(255, 107, 53, 0.12);
@@ -285,6 +285,8 @@ img.photo { height: auto; padding: 0; border-style: solid; border-color: var(--b
 .contact-form { display: grid; gap: 16px; }
 .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .form-group { display: grid; gap: 6px; }
+.form-note { font-size: 0.82rem; color: var(--text-2); }
+.form-note a { text-decoration: underline; text-underline-offset: 2px; }
 .form-group label { font-size: 0.88rem; font-weight: 600; color: var(--text-2); }
 .form-group input,
 .form-group textarea {
@@ -430,3 +432,4 @@ img.photo { height: auto; padding: 0; border-style: solid; border-color: var(--b
     *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
     .js main section { opacity: 1; transform: none; }
 }
+.schedule-label:focus { outline: none; }

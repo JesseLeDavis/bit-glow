@@ -15,10 +15,10 @@
     <meta property="og:url" content="https://bitglow.tech/">
     <meta property="og:title" content="Web Design for Small Businesses in Salem, OR | BitGlow">
     <meta property="og:description" content="Custom websites and online stores for small businesses, built by one Salem developer you can actually call. Sites from $900.">
-    <!-- og:image — uncomment when assets/og-image.png exists (1200x630) -->
-    <!-- <meta property="og:image" content="https://bitglow.tech/assets/og-image.png"> -->
-    <!-- <meta property="og:image:width" content="1200"> -->
-    <!-- <meta property="og:image:height" content="630"> -->
+    <meta property="og:image" content="https://bitglow.tech/assets/og-image.png">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="BitGlow: websites for Salem small businesses">
     <meta property="og:site_name" content="BitGlow">
     <meta property="og:locale" content="en_US">
 
@@ -26,7 +26,7 @@
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="Web Design for Small Businesses in Salem, OR | BitGlow">
     <meta name="twitter:description" content="Custom websites and online stores for small businesses. Based in Salem, OR. Sites from $900.">
-    <!-- <meta name="twitter:image" content="https://bitglow.tech/assets/og-image.png"> -->
+    <meta name="twitter:image" content="https://bitglow.tech/assets/og-image.png">
 
     <!-- Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -80,7 +80,7 @@
         "priceRange": "$$",
         "founder": {
             "@type": "Person",
-            "name": "Jesse Le Davis",
+            "name": "Jesse Davis",
             "jobTitle": "Web Developer"
         },
         "sameAs": [
@@ -441,6 +441,7 @@
                             <label for="message">What do you need?</label>
                             <textarea id="message" name="message" rows="5" required placeholder="Tell me about your business and what you'd like your website to do."></textarea>
                         </div>
+                        <p class="form-note">I'll only use this to reply to you. <a href="/privacy/">Privacy</a></p>
                         <button type="submit" class="btn btn-primary submit-btn">
                             <span class="btn-text">Send message</span>
                             <span class="btn-loader" style="display: none;">Sending...</span>
@@ -458,6 +459,7 @@
                 © 2026 BitGlow · Salem, Oregon ·
                 <a href="/web-design-salem-oregon/">Web design in Salem</a> ·
                 <a href="mailto:hello@bitglow.tech">hello@bitglow.tech</a> ·
+                <a href="/privacy/">Privacy</a> ·
                 <a href="https://github.com/JesseLeDavis" target="_blank" rel="noopener noreferrer">GitHub</a>
             </address>
             <span class="mono">built by hand, no templates<span class="cursor" aria-hidden="true">_</span></span>
@@ -514,6 +516,7 @@
                         <label for="sched-phone">Phone</label>
                         <input type="tel" id="sched-phone" name="phone" required autocomplete="tel" inputmode="tel" placeholder="(503) 555-0123" pattern="[0-9\(\)\+\.\-\s]{10,20}" title="Enter a phone number with area code, e.g. (503) 555-0123">
                     </div>
+                    <p class="form-note">I'll only use this to reach you about your call. <a href="/privacy/">Privacy</a></p>
                     <button type="submit" class="btn btn-primary submit-btn schedule-confirm-btn">
                         <span class="btn-text">Confirm booking</span>
                         <span class="btn-loader" style="display: none;">Booking...</span>
