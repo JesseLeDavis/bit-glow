@@ -24,7 +24,7 @@
 const CARE_PLANS = [
     'essentials' => ['name' => 'Essentials',     'price' => 59,  'minutes' => 30,  'response' => '2bd', 'response_label' => '2 business days'],
     'growth'     => ['name' => 'Growth',         'price' => 119, 'minutes' => 90,  'response' => '1bd', 'response_label' => 'Next business day'],
-    'seo_plus'   => ['name' => 'Local SEO Plus', 'price' => 249, 'minutes' => 180, 'response' => '1bd', 'response_label' => 'Next business day'],
+    'seo_plus'   => ['name' => 'Local SEO Plus', 'price' => 249, 'minutes' => 180, 'response' => '1bd', 'response_label' => 'Next business day', 'urgent_same_day' => true],
     'maintain'   => ['name' => 'Maintain Only',  'price' => 49,  'minutes' => 30,  'response' => '2bd', 'response_label' => '2 business days'],
     'none'       => ['name' => 'No plan',        'price' => 0,   'minutes' => 0,   'response' => '2bd', 'response_label' => '2 business days'],
 ];
@@ -128,7 +128,17 @@ function addBusinessHours(DateTimeImmutable $from, $hours) {
 }
 
 function computeDueAt($plan, $urgent, DateTimeImmutable $received) {
-    if ($urgent) return addBusinessHours($received, URGENT_RESPONSE_HOURS);
+    if ($urgent) {
+        $due = addBusinessHours($received, URGENT_RESPONSE_HOURS);
+        // Local SEO Plus promises same-day urgent response: don't let the 4h window spill
+        // into tomorrow when it arrives with at least an hour of the business day left.
+        if (!empty(CARE_PLANS[$plan]['urgent_same_day']) && isBusinessDay($received)) {
+            $eod = $received->setTime(SUPPORT_END_HOUR, 0);
+            $latestStart = $eod->modify('-1 hour');
+            if ($received >= $received->setTime(SUPPORT_START_HOUR, 0) && $received <= $latestStart && $due > $eod) $due = $eod;
+        }
+        return $due;
+    }
     $rule = CARE_PLANS[$plan]['response'] ?? '2bd';
     return endOfNthBusinessDayAfter($received, $rule === '1bd' ? 1 : 2);
 }
