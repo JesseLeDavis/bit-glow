@@ -461,6 +461,7 @@ const SCHEDULE_API = '/api/schedule.php'; // PHP backend on Hostinger
                 body: JSON.stringify({
                     name: formData.get('name'),
                     email: formData.get('email'),
+                    phone: formData.get('phone'),
                     date: selectedDate,
                     start_time: selectedSlot.start
                 })

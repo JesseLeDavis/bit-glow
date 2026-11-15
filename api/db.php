@@ -38,6 +38,7 @@ function getDB() {
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             name TEXT NOT NULL,
             email TEXT NOT NULL,
+            phone TEXT,
             date TEXT NOT NULL,
             start_time TEXT NOT NULL,
             end_time TEXT NOT NULL,
@@ -65,6 +66,12 @@ function getDB() {
         CREATE INDEX IF NOT EXISTS idx_availability_date ON availability_overrides(date);
         CREATE INDEX IF NOT EXISTS idx_availability_dow ON availability_overrides(day_of_week);
     ");
+
+    // Migration: phone column for bookings (added after initial schema)
+    $cols = array_column($db->query("PRAGMA table_info(bookings)")->fetchAll(), 'name');
+    if (!in_array('phone', $cols)) {
+        $db->exec("ALTER TABLE bookings ADD COLUMN phone TEXT");
+    }
 
     return $db;
 }

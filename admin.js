@@ -190,6 +190,7 @@ async function loadBookings() {
                     <div class="item-meta">
                         <span class="item-name">${esc(b.name)}</span>
                         <span class="item-email">${esc(b.email)}</span>
+                        ${b.phone ? `<a class="item-email" href="tel:${esc(b.phone.replace(/[^0-9+]/g, ''))}">${esc(b.phone)}</a>` : ''}
                         <div class="item-datetime">${formatDate(b.date)} &middot; ${formatTime12(b.start_time)} – ${formatTime12(b.end_time)} PT</div>
                     </div>
                     <span class="item-status status-${b.status}">${b.status}</span>
