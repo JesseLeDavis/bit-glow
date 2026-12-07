@@ -1,0 +1,105 @@
+/* BitGlow studio homepage. Builds on styles.css (tokens, nav, buttons, forms, footer).
+   The BitGlow chrome stays quiet; each project panel brings its own colors. */
+
+/* ── Intro ── */
+
+.intro { padding: 96px 0 56px; }
+.intro h1 {
+    font-size: clamp(2.5rem, 6vw, 4.6rem); line-height: 1.04; letter-spacing: -0.04em; font-weight: 800;
+    max-width: 13ch;
+}
+.intro-sub { margin-top: 24px; font-size: 1.2rem; color: var(--text-2); max-width: 36rem; }
+
+/* ── Project panels ── */
+
+.projects { padding: 0 0 40px; }
+.project {
+    position: relative; overflow: hidden;
+    display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 56px; align-items: center;
+    padding: 64px 56px; border-radius: 22px;
+}
+.project + .project { margin-top: 28px; }
+.project h2 { font-size: clamp(1.8rem, 3.4vw, 2.6rem); max-width: 16ch; }
+.p-copy > p { margin-top: 18px; max-width: 34rem; }
+.p-actions { margin-top: 30px; display: flex; flex-wrap: wrap; gap: 12px; }
+
+/* Bit Party: its own night palette, pixel wordmark and confetti from the Party Pad logo */
+.p-bitparty { background: #0b0910; border: 1px solid #241d36; color: #f1eefb; }
+.p-bitparty .p-copy > p { color: #b9b2cf; }
+.bp-wordmark { width: 216px; height: auto; image-rendering: pixelated; margin-bottom: 22px; }
+.confetti { position: absolute; top: 22px; right: 28px; width: 120px; height: auto; opacity: 0.9; }
+
+.pixel-list { margin-top: 22px; display: grid; gap: 8px; color: #d9d3ec; font-size: 0.97rem; }
+.pixel-list li { position: relative; padding-left: 22px; }
+.pixel-list li::before { content: ''; position: absolute; left: 2px; top: 0.62em; width: 7px; height: 7px; background: #3dd9eb; }
+.pixel-list li:nth-child(2)::before { background: #ff3d8b; }
+.pixel-list li:nth-child(3)::before { background: #ffcb00; }
+
+.bp-btn { background: #6a5af9; color: #fff; }
+.bp-btn:hover { background: #5b4bec; transform: translateY(-1px); }
+.bp-btn-ghost { border-color: #3a3156; color: #f1eefb; }
+.bp-btn-ghost:hover { border-color: #8b7bff; }
+.p-bitparty :focus-visible { outline-color: #3dd9eb; }
+
+/* Caneeli: the shop's own cream and terracotta, media on the left */
+.p-caneeli { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); background: #f1ecdf; color: #2b2522; }
+.p-caneeli .p-copy > p { color: #574e48; }
+.cn-name { font-weight: 700; color: #a4542f; margin-bottom: 12px; font-size: 1rem; }
+.cn-list { margin-top: 22px; display: grid; gap: 8px; color: #3b3430; font-size: 0.97rem; }
+.cn-list li { position: relative; padding-left: 22px; }
+.cn-list li::before { content: ''; position: absolute; left: 2px; top: 0.55em; width: 8px; height: 8px; border-radius: 50%; background: #b5613c; }
+.cn-btn { background: #a4542f; color: #fff; }
+.cn-btn:hover { background: #8f4826; transform: translateY(-1px); }
+.p-caneeli :focus-visible { outline-color: #2b2522; }
+
+/* two browser windows: the shop behind, the admin sign-in in front */
+.p-caneeli .p-media { position: relative; padding: 0 0 12% 0; }
+.browser { background: #fff; border-radius: 10px; overflow: hidden; border: 1px solid rgba(43, 37, 34, 0.14); }
+.browser-bar { display: flex; gap: 6px; align-items: center; height: 24px; padding: 0 10px; background: #e6dfcf; }
+.browser-bar i { width: 8px; height: 8px; border-radius: 50%; background: #cdc3ae; }
+.browser img { width: 100%; height: auto; }
+.shot-back { width: 92%; box-shadow: 0 18px 40px -22px rgba(60, 40, 20, 0.45); }
+.shot-front {
+    position: absolute; right: 0; bottom: 0; width: 50%;
+    box-shadow: 0 24px 48px -18px rgba(60, 40, 20, 0.55);
+}
+
+/* ── Web design ── */
+
+.webdesign { padding: 96px 0; }
+.wd-grid { display: grid; grid-template-columns: 1.1fr 1fr; gap: 64px; align-items: start; }
+.wd-facts { display: grid; gap: 0; border-top: 1px solid var(--border); }
+.wd-facts li { display: grid; grid-template-columns: 11rem 1fr; gap: 16px; padding: 16px 0; border-bottom: 1px solid var(--border); }
+.wd-facts b { font-weight: 700; }
+.wd-facts span { color: var(--text-2); }
+.wd-side .p-actions { margin-top: 28px; }
+
+/* ── About and contact tweaks for this page ── */
+
+#about h2 { max-width: none; }
+#about .about p:not(.label):first-of-type { margin-top: 18px; }
+
+.contact-alt { margin-top: 26px; color: var(--text-2); }
+.contact-alt a { color: var(--text); font-weight: 600; }
+.contact-alt a:hover { color: var(--accent); }
+
+.nowrap { white-space: nowrap; }
+
+/* ── Smaller screens ── */
+
+@media (max-width: 960px) {
+    .project, .p-caneeli { grid-template-columns: 1fr; gap: 40px; padding: 48px 36px; }
+    .p-caneeli .p-media { order: 2; }
+    .wd-grid { grid-template-columns: 1fr; gap: 36px; }
+}
+
+@media (max-width: 560px) {
+    .intro { padding: 56px 0 36px; }
+    .project, .p-caneeli { padding: 36px 20px 32px; border-radius: 18px; gap: 32px; }
+    .project + .project { margin-top: 20px; }
+    .bp-wordmark { width: 162px; }
+    .confetti { width: 80px; top: 16px; right: 16px; }
+    .p-actions .btn { flex: 1 1 auto; }
+    .wd-facts li { grid-template-columns: 1fr; gap: 2px; }
+    .webdesign { padding: 64px 0; }
+}

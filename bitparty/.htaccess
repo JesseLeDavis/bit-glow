@@ -1,0 +1,8 @@
+# bitparty.bitglow.tech is a short link to the Bit Party page.
+# In hPanel the subdomain "bitparty" opens this folder (/public_html/bitparty), and every request is sent on to
+# bitglow.tech/bit-party/ with the rest of the address kept, so bitparty.bitglow.tech/update/ lands on the update page.
+# Old links to bitglow.tech/bitparty/ get forwarded the same way.
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteRule ^(.*)$ https://bitglow.tech/bit-party/$1 [R=301,L]
+</IfModule>

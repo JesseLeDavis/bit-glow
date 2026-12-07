@@ -1,8 +1,16 @@
 # BitGlow
 
-> BitGlow is a web design studio in Salem, Oregon, run by developer Jesse Davis. It builds custom websites, online stores and booking tools for small businesses, and offers monthly care plans for hosting, updates and local SEO. Clients work directly with the developer.
+> BitGlow is the one-person studio of developer Jesse Davis in Salem, Oregon. It makes Bit Party, a keychain-sized game console, and builds custom websites, online stores and booking tools for small businesses, with monthly care plans for hosting, updates and local SEO. Clients work directly with the developer.
 
-## Services
+## Projects
+
+- [Bit Party](https://bitglow.tech/bit-party/): A game console the size of a keychain. It makes its own Wi-Fi network (or joins yours), up to 8 people play from their own phones in a web browser with no app, and arcade games show on a TV, laptop or tablet. 26 games: card games, party games and arcade games. Not on sale yet; there is a waitlist on the page. Owners update it from https://bitglow.tech/bit-party/update/ in Chrome or Edge.
+- [Caneeli Designs](https://caneelidesigns.com): A complete online shop for a studio that makes stained glass lamps, ceramic lighting and salmon-themed pieces, with Stripe checkout and a private admin panel for orders, products and pre-orders.
+
+## Web design services
+
+Details and booking: https://bitglow.tech/web-design/
+
 
 - **Starter** ($900–1,200): 1–3 page mobile-friendly site with a contact or booking button, Google Business Profile cleanup and basic SEO. Good for restaurants, cafés and simple service businesses.
 - **Standard** ($1,800–2,500): Up to 5 pages with a quote form, project gallery, Google reviews on the site, local SEO and Search Console setup. The most popular package.
@@ -21,7 +29,7 @@
 
 ## Recent Work
 
-- [Caneeli Designs](https://caneelidesigns.com): E-commerce site for a handcrafted goods artist with a custom admin panel for inventory, listings, and payments. Built with PHP, JavaScript, and Stripe.
+- [Caneeli Designs](https://caneelidesigns.com): Online shop for a handmade lighting and stained glass studio, with a custom admin panel for orders, products and pre-orders. Built with PHP, JavaScript and Stripe.
 - [Darren C Davis](https://darrencdavis.com): Speaker website for an author, former Fortune 100 executive, and nonprofit founder, with a keynote booking request form. Built with PHP and JavaScript.
 
 ## Contact

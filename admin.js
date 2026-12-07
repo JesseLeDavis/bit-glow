@@ -134,7 +134,8 @@ const tabContents = {
     bookings: document.getElementById('tab-bookings'),
     messages: document.getElementById('tab-messages'),
     availability: document.getElementById('tab-availability'),
-    clients: document.getElementById('tab-clients')
+    clients: document.getElementById('tab-clients'),
+    waitlist: document.getElementById('tab-waitlist')
 };
 
 let activeTab = 'bookings';
@@ -150,6 +151,7 @@ tabBtns.forEach(btn => {
         if (activeTab === 'messages') loadMessages();
         if (activeTab === 'availability') loadAvailability();
         if (activeTab === 'clients') loadClientsTab();
+        if (activeTab === 'waitlist') loadWaitlist();
     });
 });
 
@@ -305,6 +307,94 @@ async function deleteContact(id) {
     loadMessages();
     loadStats();
 }
+
+// ============================================================================
+// Bit Party waitlist
+// ============================================================================
+
+const WAITLIST_LABELS = { kit: 'Kit', ready: 'Ready to play', either: 'Not sure' };
+const WAITLIST_BADGES = { kit: 'status-completed', ready: 'status-approved', either: 'status-cancelled' };
+let waitlistFilter = '';
+let waitlistPage = 1;
+
+document.getElementById('waitlist-filters').addEventListener('click', (e) => {
+    const btn = e.target.closest('.filter-btn');
+    if (!btn) return;
+    waitlistFilter = btn.dataset.interest;
+    waitlistPage = 1;
+    document.querySelectorAll('#waitlist-filters .filter-btn').forEach(b => b.classList.toggle('active', b === btn));
+    loadWaitlist();
+});
+
+async function loadWaitlist() {
+    const list = document.getElementById('waitlist-list');
+    const pagEl = document.getElementById('waitlist-pagination');
+
+    try {
+        const params = new URLSearchParams({ page: waitlistPage, limit: 50 });
+        if (waitlistFilter) params.set('interest', waitlistFilter);
+        const data = await apiFetch(`waitlist&${params}`);
+
+        document.querySelectorAll('#waitlist-filters .filter-btn').forEach(b => {
+            const key = b.dataset.interest || 'all';
+            const label = key === 'all' ? 'All' : WAITLIST_LABELS[key];
+            b.textContent = `${label} (${data.counts[key] || 0})`;
+        });
+
+        if (data.entries.length === 0) {
+            list.innerHTML = `<div class="empty-state">${data.counts.all ? 'No signups in this group.' : 'No signups yet. They show up here when someone joins from bitglow.tech/bit-party/.'}</div>`;
+            pagEl.innerHTML = '';
+            return;
+        }
+
+        list.innerHTML = data.entries.map(w => `
+            <div class="item-card" data-id="${w.id}">
+                <div class="item-top">
+                    <div class="item-meta">
+                        <span class="item-email">${esc(w.email)}</span>
+                        <div class="item-datetime">Joined ${new Date(w.created_at.replace(' ', 'T')).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</div>
+                    </div>
+                    <span class="item-status ${WAITLIST_BADGES[w.interest] || ''}">${esc(WAITLIST_LABELS[w.interest] || w.interest)}</span>
+                </div>
+                <div class="item-actions">
+                    <button class="btn-action delete" onclick="deleteWaitlist(${w.id})">Remove</button>
+                </div>
+            </div>
+        `).join('');
+
+        renderPagination(pagEl, data.total, data.page, data.limit, (p) => { waitlistPage = p; loadWaitlist(); });
+    } catch {
+        list.innerHTML = '<div class="empty-state">Couldn\'t load the waitlist. Refresh the page to try again.</div>';
+    }
+}
+
+async function deleteWaitlist(id) {
+    if (!confirm('Remove this email from the waitlist?')) return;
+    await apiFetch('delete-waitlist', { method: 'POST', body: JSON.stringify({ id }) });
+    loadWaitlist();
+}
+
+document.getElementById('waitlist-csv-btn').addEventListener('click', async (e) => {
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    try {
+        const resp = await fetch(`${API_BASE}?action=waitlist-csv`, { headers: { 'Authorization': `Bearer ${getToken()}` } });
+        if (resp.status === 401) { clearToken(); showLogin(); return; }
+        if (!resp.ok) throw new Error('Download failed');
+        const url = URL.createObjectURL(await resp.blob());
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `bit-party-waitlist-${new Date().toISOString().slice(0, 10)}.csv`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch {
+        alert('The CSV didn\'t download. Try again in a minute.');
+    } finally {
+        btn.disabled = false;
+    }
+});
 
 // ============================================================================
 // Availability

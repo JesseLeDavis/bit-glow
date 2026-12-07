@@ -14,6 +14,9 @@
  * GET  ?action=availability
  * POST ?action=add-override   {date, start_time?, end_time?, is_blocked, reason?}
  * POST ?action=delete-override {id}
+ * GET  ?action=waitlist       &interest=kit&page=1&limit=50
+ * POST ?action=delete-waitlist {id}
+ * GET  ?action=waitlist-csv   (downloads every signup as a CSV file)
  *
  * Client & care plan tracker endpoints: see clients.php
  */
@@ -52,6 +55,9 @@ switch ($action) {
     case 'availability': handleAvailability(); break;
     case 'add-override': handleAddOverride(); break;
     case 'delete-override': handleDeleteOverride(); break;
+    case 'waitlist':        handleWaitlist(); break;
+    case 'delete-waitlist': handleDeleteWaitlist(); break;
+    case 'waitlist-csv':    handleWaitlistCsv(); break;
     case 'clients':        handleClients(); break;
     case 'client-detail':  handleClientDetail(); break;
     case 'save-client':    handleSaveClient(); break;
@@ -315,6 +321,75 @@ function handleDeleteContact() {
         return;
     }
     echo json_encode(['success' => true]);
+}
+
+// ── Bit Party waitlist ──
+
+function handleWaitlist() {
+    $db = getDB();
+    $interest = $_GET['interest'] ?? '';
+    $page = max(1, (int)($_GET['page'] ?? 1));
+    $limit = min(100, max(1, (int)($_GET['limit'] ?? 50)));
+    $offset = ($page - 1) * $limit;
+
+    $where = '';
+    $params = [];
+    if (in_array($interest, ['kit', 'ready', 'either'], true)) {
+        $where = 'WHERE interest = ?';
+        $params[] = $interest;
+    }
+
+    $counts = ['all' => 0, 'kit' => 0, 'ready' => 0, 'either' => 0];
+    foreach ($db->query("SELECT interest, COUNT(*) AS c FROM waitlist GROUP BY interest")->fetchAll() as $r) {
+        if (isset($counts[$r['interest']])) $counts[$r['interest']] = (int)$r['c'];
+        $counts['all'] += (int)$r['c'];
+    }
+
+    $countStmt = $db->prepare("SELECT COUNT(*) AS c FROM waitlist $where");
+    $countStmt->execute($params);
+    $total = (int)$countStmt->fetch()['c'];
+
+    $params[] = $limit;
+    $params[] = $offset;
+    $stmt = $db->prepare("SELECT id, email, interest, source, created_at, updated_at FROM waitlist $where ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?");
+    $stmt->execute($params);
+
+    echo json_encode(['entries' => $stmt->fetchAll(), 'total' => $total, 'counts' => $counts, 'page' => $page, 'limit' => $limit]);
+}
+
+function handleDeleteWaitlist() {
+    $data = json_decode(file_get_contents('php://input'), true);
+    $id = (int)($data['id'] ?? 0);
+
+    $db = getDB();
+    $stmt = $db->prepare("DELETE FROM waitlist WHERE id = ?");
+    $stmt->execute([$id]);
+
+    if ($stmt->rowCount() === 0) {
+        http_response_code(404);
+        echo json_encode(['success' => false, 'error' => 'Signup not found']);
+        return;
+    }
+    echo json_encode(['success' => true]);
+}
+
+function handleWaitlistCsv() {
+    $rows = getDB()->query("SELECT email, interest, created_at FROM waitlist ORDER BY created_at ASC, id ASC")->fetchAll();
+    // Spreadsheet apps run cells that start with = + - @ as formulas, so those get a leading quote.
+    $cell = function ($v) {
+        $v = (string)$v;
+        if ($v !== '' && strpos('=+-@', $v[0]) !== false) $v = "'" . $v;
+        return '"' . str_replace('"', '""', $v) . '"';
+    };
+    $labels = ['kit' => 'Kit', 'ready' => 'Ready to play', 'either' => 'Not sure'];
+
+    header('Content-Type: text/csv; charset=utf-8');
+    header('Content-Disposition: attachment; filename="bit-party-waitlist-' . date('Y-m-d') . '.csv"');
+    header('Cache-Control: no-store');
+    echo "email,wants,signed_up\r\n";
+    foreach ($rows as $r) {
+        echo $cell($r['email']) . ',' . $cell($labels[$r['interest']] ?? $r['interest']) . ',' . $cell($r['created_at']) . "\r\n";
+    }
 }
 
 // ── Availability ──

@@ -1,0 +1,128 @@
+/* Bit Party page. Uses styles.css for the base (nav, buttons, forms, FAQ, footer) and swaps in
+   Bit Party's own palette: night, grape, violet, ice, gold and pink from the Party Pad logo. */
+
+body.bp {
+    --bg: #0b0910;
+    --surface: #15111f;
+    --surface-2: #1d1830;
+    --border: #2b2440;
+    --border-hover: #453a66;
+    --text: #f1eefb;
+    --text-2: #b9b2cf;
+    --text-3: #8d86a6;
+    --accent: #8b7bff;
+    --accent-fill: #6a5af9;
+    --accent-fill-hover: #5b4bec;
+    --accent-soft: rgba(139, 123, 255, 0.16);
+    --ice: #3dd9eb;
+    --gold: #ffcb00;
+    --pink: #ff3d8b;
+}
+
+.bp .nav { background: rgba(11, 9, 16, 0.88); }
+.bp-brand { gap: 10px; }
+.bp-brand img { width: 28px; image-rendering: pixelated; }
+.bp-brand .bp-brand-word { width: 108px; height: auto; }
+.bp :focus-visible { outline-color: var(--ice); }
+.bp .text-link { color: var(--ice); }
+
+.bp h2 { max-width: 20ch; }
+
+/* ── Hero ── */
+
+.bp-hero { padding: 88px 0 72px; }
+.bp-hero-grid { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 56px; align-items: center; }
+.bp-hero-word { width: 270px; height: auto; image-rendering: pixelated; margin-bottom: 26px; }
+.bp-hero h1 { font-size: clamp(2.3rem, 4.6vw, 3.6rem); line-height: 1.06; letter-spacing: -0.035em; font-weight: 800; max-width: 14ch; }
+.bp-hero-sub { margin-top: 22px; font-size: 1.15rem; color: var(--text-2); max-width: 32rem; }
+.bp-hero-note { margin-top: 18px; font-size: 0.92rem; color: var(--text-3); }
+
+/* ── How it works ── */
+
+.bp-steps { margin-top: 40px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+.bp-steps li { padding: 28px 26px 30px; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; }
+.bp-num {
+    display: inline-grid; place-items: center; width: 34px; height: 34px; margin-bottom: 18px;
+    font-weight: 800; color: #0b0910; background: var(--gold);
+}
+.bp-steps li:nth-child(2) .bp-num { background: var(--ice); }
+.bp-steps li:nth-child(3) .bp-num { background: var(--pink); color: #fff; }
+.bp-steps h3 { font-size: 1.2rem; letter-spacing: -0.01em; }
+.bp-steps p { margin-top: 8px; color: var(--text-2); font-size: 0.97rem; }
+
+/* ── Games ── */
+
+.bp-sub { margin-top: 48px; font-size: 1.1rem; font-weight: 700; }
+.bp-gallery { margin-top: 16px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+.bp-gallery img { width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 8px; border: 1px solid var(--border); }
+.bp-gallery span, .bp-phones span { display: block; margin-top: 8px; font-size: 0.9rem; color: var(--text-2); }
+
+.bp-phones { margin-top: 20px; display: grid; grid-template-columns: repeat(3, minmax(0, 230px)); gap: 28px; }
+.bp-phones span { margin-top: 12px; }
+.bp-phones .phone { filter: drop-shadow(0 14px 22px rgba(0, 0, 0, 0.6)); }
+
+.bp-groups { margin-top: 52px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 32px; border-top: 1px solid var(--border); }
+.bp-groups > div { padding: 18px 0; border-bottom: 1px solid var(--border); }
+.bp-groups h3 { font-size: 0.98rem; font-weight: 700; }
+.bp-groups p { margin-top: 4px; color: var(--text-2); font-size: 0.95rem; }
+.bp-groups-note { margin-top: 16px; color: var(--text-3); font-size: 0.92rem; }
+
+/* ── The console ── */
+
+.bp-console { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 56px; align-items: center; }
+.bp-case { width: 100%; height: auto; border-radius: 16px; }
+.bp-specs { margin-top: 28px; border-top: 1px solid var(--border); }
+.bp-specs > div { display: grid; grid-template-columns: 7.5rem 1fr; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--border); }
+.bp-specs dt { font-weight: 700; }
+.bp-specs dd { color: var(--text-2); }
+
+/* ── Waitlist ── */
+
+.bp-waitlist {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 56px; align-items: start;
+    padding: 56px 48px; border-radius: 22px; border: 1px solid #3a3160;
+    background: #17122a;
+}
+.bp-form { display: grid; gap: 18px; }
+.bp-choice { border: 0; display: flex; flex-wrap: wrap; gap: 10px; }
+.bp-choice legend { width: 100%; margin-bottom: 8px; font-size: 0.88rem; font-weight: 600; color: var(--text-2); }
+.bp-choice label { position: relative; cursor: pointer; }
+.bp-choice input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.bp-choice span {
+    display: inline-block; padding: 9px 16px; border-radius: 999px;
+    border: 1px solid var(--border-hover); color: var(--text-2); font-size: 0.93rem; font-weight: 600;
+    transition: border-color .15s, background .15s, color .15s;
+}
+.bp-choice label:hover span { border-color: var(--accent); color: var(--text); }
+.bp-choice input:checked + span { background: var(--accent-fill); border-color: var(--accent-fill); color: #fff; }
+.bp-choice input:focus-visible + span { outline: 2px solid var(--ice); outline-offset: 2px; }
+.bp-hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+.bp .form-status.success { background: rgba(61, 217, 235, 0.08); border-color: var(--ice); color: var(--ice); }
+.bp .form-status.error { background: rgba(255, 61, 139, 0.08); border-color: var(--pink); color: #ff7aa8; }
+
+/* ── Footer ── */
+
+.bp .footer a { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--border-hover); }
+.bp .footer a:hover { color: var(--ice); }
+
+.nowrap { white-space: nowrap; }
+#games h2 { max-width: 26ch; }
+
+/* ── Smaller screens ── */
+
+@media (max-width: 960px) {
+    .bp-hero-grid, .bp-console, .bp-waitlist { grid-template-columns: 1fr; gap: 40px; }
+    .bp-steps { grid-template-columns: 1fr; }
+    .bp-gallery { grid-template-columns: repeat(2, 1fr); }
+    .bp-groups { grid-template-columns: 1fr 1fr; }
+}
+
+@media (max-width: 560px) {
+    .bp-hero { padding: 48px 0 48px; }
+    .bp-hero-word { width: 200px; }
+    .bp-gallery { gap: 12px; }
+    .bp-phones { grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    .bp-groups { grid-template-columns: 1fr; }
+    .bp-waitlist { padding: 36px 22px; }
+    .bp-specs > div { grid-template-columns: 1fr; gap: 2px; }
+}

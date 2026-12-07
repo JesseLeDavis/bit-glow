@@ -1,0 +1,9 @@
+# The SQLite database lives here. Nobody should ever download it from the web, whichever address they use
+# (bitglow.tech/api/data/ or api.bitglow.tech/data/). PHP still reads it from disk.
+<IfModule mod_authz_core.c>
+  Require all denied
+</IfModule>
+<IfModule !mod_authz_core.c>
+  Order allow,deny
+  Deny from all
+</IfModule>

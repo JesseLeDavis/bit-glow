@@ -175,7 +175,8 @@ if (contactForm) {
         const data = {
             name: formData.get('name'),
             email: formData.get('email'),
-            message: formData.get('message')
+            message: formData.get('message'),
+            subject: formData.get('subject') || undefined
         };
 
         try {

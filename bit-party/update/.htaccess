@@ -1,0 +1,26 @@
+# Bit Party update page. Hostinger (and most Apache/LiteSpeed hosts) read this file.
+
+# Phones on the hub's games page read manifest.json to see if there's a newer version, so it has to allow other sites
+# to read it, and it must never be cached or people would be offered an old release.
+<IfModule mod_headers.c>
+  <Files "manifest.json">
+    Header set Access-Control-Allow-Origin "*"
+    Header set Cache-Control "no-cache, must-revalidate"
+  </Files>
+</IfModule>
+
+# The install button comes from unpkg.com (ESP Web Tools). bitglow.tech's main .htaccess only allows scripts from the
+# site itself, so this folder widens that one rule. Everything else matches the main site.
+<IfModule mod_headers.c>
+  Header set Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline' https://unpkg.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://unpkg.com; worker-src 'self' blob:; form-action 'self'; frame-ancestors 'self'; base-uri 'self'; object-src 'none'"
+</IfModule>
+
+AddType application/json .json
+AddType application/octet-stream .bin
+
+# Web Serial only works over https, so send http visitors to https.
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteCond %{HTTPS} !=on
+  RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+</IfModule>
