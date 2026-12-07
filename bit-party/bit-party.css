@@ -55,10 +55,11 @@ body.bp {
 .bp-sub { margin-top: 48px; font-size: 1.1rem; font-weight: 700; }
 .bp-gallery { margin-top: 16px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
 .bp-gallery img { width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 8px; border: 1px solid var(--border); }
-.bp-gallery span, .bp-phones span { display: block; margin-top: 8px; font-size: 0.9rem; color: var(--text-2); }
+/* li > span: the captions only, not the clock inside the phone mockup */
+.bp-gallery li > span, .bp-phones li > span { display: block; margin-top: 8px; font-size: 0.9rem; color: var(--text-2); }
 
 .bp-phones { margin-top: 20px; display: grid; grid-template-columns: repeat(3, minmax(0, 230px)); gap: 28px; }
-.bp-phones span { margin-top: 12px; }
+.bp-phones li > span { margin-top: 12px; }
 .bp-phones .phone { filter: drop-shadow(0 14px 22px rgba(0, 0, 0, 0.6)); }
 
 .bp-groups { margin-top: 52px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 32px; border-top: 1px solid var(--border); }
