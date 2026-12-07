@@ -104,8 +104,8 @@ footer a{color:var(--mute)}
       <p>Hold <b class="k">BOOT</b>, tap <b class="k">RST</b>, let go of BOOT, then click Install again. That puts the board into install mode by hand.</p></details>
     <details><summary>It installed, but the hub doesn't start</summary>
       <p>Unplug it and plug it back in. If it still doesn't come up, install again and tick <b class="k">Erase device</b> this time for a clean start.</p></details>
-    <details><summary>I want to build it myself</summary>
-      <p>The firmware is open source. <span id="srcline">Build it in the Arduino IDE with the steps in the README.</span></p></details>
+    <details id="selfbuild" hidden><summary>I want to build it myself</summary>
+      <p>The firmware is open source. <span id="srcline"></span></p></details>
   </div>
 
   <footer>
@@ -125,6 +125,7 @@ fetch('manifest.json', { cache: 'no-store' }).then(r => { if (!r.ok) throw new E
   if (Array.isArray(m.notes) && m.notes.length) { const ul = document.getElementById('notes'); ul.innerHTML = m.notes.map(n => '<li>' + esc(n) + '</li>').join(''); ul.hidden = false; }
   if (m.source_url) {
     const a = document.getElementById('src'); a.href = m.source_url; a.hidden = false;
+    document.getElementById('selfbuild').hidden = false;   // only shown once a public source link is published
     document.getElementById('srcline').innerHTML = 'Get the code and build steps at <a href="' + esc(m.source_url) + '" style="color:var(--violet)">' + esc(m.source_url.replace(/^https?:\/\//, '')) + '</a>.';
   }
 }).catch(() => {
