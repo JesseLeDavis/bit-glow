@@ -1,243 +1,385 @@
 // BitGlow Admin Panel
-// Change this to your backend URL in production
 const API_BASE = '/api/admin.php';
-
-// ============================================================================
-// Auth
-// ============================================================================
-
 const TOKEN_KEY = 'bitglow_admin_token';
 
-function getToken() { return localStorage.getItem(TOKEN_KEY); }
-function setToken(t) { localStorage.setItem(TOKEN_KEY, t); }
-function clearToken() { localStorage.removeItem(TOKEN_KEY); }
+// ============================================================================
+// Helpers
+// ============================================================================
+
+const $ = (id) => document.getElementById(id);
+
+function esc(str) {
+    const div = document.createElement('div');
+    div.textContent = str == null ? '' : String(str);
+    return div.innerHTML;
+}
+
+function formatTime12(time24) {
+    if (!time24) return '';
+    const [h, m] = time24.split(':').map(Number);
+    return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h >= 12 ? 'PM' : 'AM'}`;
+}
+
+const asDate = (d) => new Date(d + 'T12:00:00');
+const todayISO = () => {
+    const d = new Date();
+    d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
+    return d.toISOString().slice(0, 10);
+};
+const shortDate = (d) => d ? asDate(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '—';
+const longDate = (d) => asDate(d).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+const stampDate = (s) => new Date(String(s).replace(' ', 'T')).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+const money = (n) => '$' + Number(n).toLocaleString('en-US');
+const fmtMins = (m) => {
+    if (!m) return '0m';
+    const h = Math.floor(m / 60), r = m % 60;
+    return h ? `${h}h${r ? ` ${r}m` : ''}` : `${r}m`;
+};
+const clientLabel = (c) => c.business ? `${c.business} (${c.name})` : c.name;
+const telHref = (p) => 'tel:' + String(p).replace(/[^0-9+]/g, '');
+const mailto = (email, subject) => `mailto:${esc(email)}${subject ? `?subject=${encodeURIComponent(subject)}` : ''}`;
+
+function dayLabel(date) {
+    const t = todayISO();
+    if (date === t) return 'Today';
+    const tm = new Date(asDate(t).getTime() + 86400000).toISOString().slice(0, 10);
+    if (date === tm) return 'Tomorrow';
+    return asDate(date).toLocaleDateString('en-US', { weekday: 'short' });
+}
+
+function relDue(mins) {
+    const abs = Math.abs(mins);
+    const txt = abs < 60 ? `${abs}m` : abs < 1440 ? `${Math.round(abs / 60)}h` : `${Math.round(abs / 1440)}d`;
+    return mins < 0 ? `Overdue by ${txt}` : `Due in ${txt}`;
+}
+
+const empty = (title, text = '') => `<div class="empty">${title ? `<b>${title}</b>` : ''}${text}</div>`;
+
+let toastTimer;
+function toast(msg, isError = false) {
+    const el = $('toast');
+    el.textContent = msg;
+    el.classList.toggle('error', isError);
+    el.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { el.hidden = true; }, 2600);
+}
+
+// ============================================================================
+// API
+// ============================================================================
+
+const getToken = () => localStorage.getItem(TOKEN_KEY);
+const setToken = (t) => localStorage.setItem(TOKEN_KEY, t);
+const clearToken = () => localStorage.removeItem(TOKEN_KEY);
 
 async function apiFetch(action, opts = {}) {
-    const token = getToken();
     const headers = { 'Content-Type': 'application/json', ...(opts.headers || {}) };
+    const token = getToken();
     if (token) headers['Authorization'] = `Bearer ${token}`;
-
-    // Build URL: action can be "bookings?status=pending" or just "login"
-    const url = `${API_BASE}?action=${action}`;
-    const resp = await fetch(url, { ...opts, headers });
+    const resp = await fetch(`${API_BASE}?action=${action}`, { ...opts, headers });
     if (resp.status === 401) {
         clearToken();
         showLogin();
-        throw new Error('Session expired');
+        throw new Error('Your session ended. Sign in again.');
     }
     return resp.json();
 }
 
-// ============================================================================
-// Views
-// ============================================================================
+const post = (action, body) => apiFetch(action, { method: 'POST', body: JSON.stringify(body) });
 
-const loginView = document.getElementById('login-view');
-const dashView = document.getElementById('dashboard-view');
+// Run an action, then refresh the current view and the sidebar counts
+async function act(fn, okMsg) {
+    try {
+        const res = await fn();
+        if (res && res.success === false) throw new Error(res.error || 'That didn\'t save. Try again.');
+        if (okMsg) toast(okMsg);
+    } catch (err) {
+        toast(err.message || 'That didn\'t save. Try again.', true);
+    }
+    refreshCounts();
+    loadView(currentView);
+}
+
+// ============================================================================
+// Login and views
+// ============================================================================
 
 function showLogin() {
-    loginView.style.display = 'flex';
-    dashView.style.display = 'none';
+    $('dashboard-view').hidden = true;
+    $('login-view').hidden = false;
+    $('login-password').focus();
 }
 
 function showDashboard() {
-    loginView.style.display = 'none';
-    dashView.style.display = 'block';
-    loadStats();
-    loadBookings();
-    loadClientsBadge();
+    $('login-view').hidden = true;
+    $('dashboard-view').hidden = false;
+    route();
+    refreshCounts();
 }
 
-// ── Login ──
-
-document.getElementById('login-form').addEventListener('submit', async (e) => {
+$('login-form').addEventListener('submit', async (e) => {
     e.preventDefault();
-    const btn = document.getElementById('login-btn');
-    const btnText = btn.querySelector('.btn-text');
-    const btnLoader = btn.querySelector('.btn-loader');
+    const btn = $('login-btn');
     const errEl = document.querySelector('.login-error');
-
     btn.disabled = true;
-    btnText.style.display = 'none';
-    btnLoader.style.display = 'inline';
-    errEl.style.display = 'none';
-
+    btn.textContent = 'Signing in…';
+    errEl.hidden = true;
     try {
-        const password = document.getElementById('login-password').value;
         const resp = await fetch(`${API_BASE}?action=login`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ password })
+            body: JSON.stringify({ password: $('login-password').value })
         });
         const data = await resp.json();
-
         if (data.success && data.token) {
             setToken(data.token);
+            $('login-password').value = '';
             showDashboard();
         } else {
-            errEl.textContent = data.error || 'Invalid password';
-            errEl.style.display = 'block';
+            errEl.textContent = data.error || 'That password isn\'t right.';
+            errEl.hidden = false;
         }
     } catch {
-        errEl.textContent = 'Connection failed. Is the backend running?';
-        errEl.style.display = 'block';
+        errEl.textContent = 'Couldn\'t reach the server. Check your connection and try again.';
+        errEl.hidden = false;
     } finally {
         btn.disabled = false;
-        btnText.style.display = 'inline';
-        btnLoader.style.display = 'none';
+        btn.textContent = 'Sign in';
     }
 });
 
-document.getElementById('logout-btn').addEventListener('click', () => {
+$('logout-btn').addEventListener('click', () => {
     clearToken();
     showLogin();
 });
 
-// ============================================================================
-// Stats
-// ============================================================================
+const VIEWS = ['today', 'bookings', 'messages', 'clients', 'availability', 'waitlist'];
+let currentView = 'today';
 
-async function loadStats() {
-    try {
-        const data = await apiFetch('stats');
-        document.getElementById('stat-pending').textContent = data.pendingBookings;
-        document.getElementById('stat-week').textContent = data.weekBookings;
-        document.getElementById('stat-unread').textContent = data.unreadContacts;
-
-        if (data.nextBooking) {
-            const d = new Date(data.nextBooking.date + 'T12:00:00');
-            const formatted = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-            document.getElementById('stat-next').textContent = `${formatted} @ ${formatTime12(data.nextBooking.start_time)}`;
-        } else {
-            document.getElementById('stat-next').textContent = 'None';
-        }
-    } catch { /* silent fail on stats */ }
-}
-
-function formatTime12(time24) {
-    const [h, m] = time24.split(':').map(Number);
-    const ampm = h >= 12 ? 'PM' : 'AM';
-    return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${ampm}`;
-}
-
-function formatDate(dateStr) {
-    const d = new Date(dateStr + 'T12:00:00');
-    return d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
-}
-
-// ============================================================================
-// Tabs
-// ============================================================================
-
-const tabBtns = document.querySelectorAll('.tab-btn');
-const tabContents = {
-    bookings: document.getElementById('tab-bookings'),
-    messages: document.getElementById('tab-messages'),
-    availability: document.getElementById('tab-availability'),
-    clients: document.getElementById('tab-clients'),
-    waitlist: document.getElementById('tab-waitlist')
-};
-
-let activeTab = 'bookings';
-
-tabBtns.forEach(btn => {
-    btn.addEventListener('click', () => {
-        activeTab = btn.dataset.tab;
-        tabBtns.forEach(b => b.classList.toggle('active', b === btn));
-        Object.entries(tabContents).forEach(([key, el]) => {
-            el.style.display = key === activeTab ? 'block' : 'none';
-        });
-        if (activeTab === 'bookings') loadBookings();
-        if (activeTab === 'messages') loadMessages();
-        if (activeTab === 'availability') loadAvailability();
-        if (activeTab === 'clients') loadClientsTab();
-        if (activeTab === 'waitlist') loadWaitlist();
+function route() {
+    const v = location.hash.slice(1);
+    currentView = VIEWS.includes(v) ? v : 'today';
+    VIEWS.forEach(name => { $(`view-${name}`).hidden = name !== currentView; });
+    document.querySelectorAll('.side-nav a').forEach(a => {
+        const on = a.dataset.view === currentView;
+        a.classList.toggle('active', on);
+        if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+        if (on && a.scrollIntoView && window.innerWidth < 820) a.scrollIntoView({ block: 'nearest', inline: 'center' });
     });
-});
+    document.title = `${document.querySelector(`.side-nav a[data-view="${currentView}"]`).firstChild.textContent.trim()} · BitGlow Admin`;
+    loadView(currentView);
+}
+
+window.addEventListener('hashchange', () => { if (!$('dashboard-view').hidden) { route(); window.scrollTo(0, 0); } });
+
+function loadView(v) {
+    ({ today: loadToday, bookings: loadBookings, messages: loadMessages, clients: loadClientsTab,
+       availability: loadAvailability, waitlist: loadWaitlist })[v]();
+}
+
+function setCount(id, n, cls = '') {
+    const el = $(id);
+    el.hidden = !n;
+    el.textContent = n || '';
+    el.className = 'count' + (cls ? ' ' + cls : '');
+}
+
+async function refreshCounts() {
+    try {
+        const [stats, clients, wl] = await Promise.all([
+            apiFetch('stats'),
+            apiFetch('clients&status=active'),
+            apiFetch('waitlist&limit=1')
+        ]);
+        const s = clients.summary;
+        setCount('count-bookings', stats.pendingBookings, 'hot');
+        setCount('count-messages', stats.unreadContacts, 'hot');
+        setCount('count-clients', s.overdue || s.open_requests, s.overdue ? 'alert' : '');
+        setCount('count-waitlist', wl.counts.all);
+        const needs = stats.pendingBookings + stats.unreadContacts + s.open_requests;
+        setCount('count-today', needs, s.overdue ? 'alert' : 'hot');
+    } catch { /* counts are a nice-to-have */ }
+}
 
 // ============================================================================
-// Bookings
+// Today
+// ============================================================================
+
+async function loadToday() {
+    const h = new Date().getHours();
+    $('today-hello').textContent = h < 12 ? 'Good morning, Jesse' : h < 18 ? 'Good afternoon, Jesse' : 'Good evening, Jesse';
+    $('today-date').textContent = longDate(todayISO());
+
+    const needsEl = $('needs-list');
+    const upEl = $('upcoming-list');
+    try {
+        const [stats, clients, requests, pending, approved, messages, wl] = await Promise.all([
+            apiFetch('stats'),
+            apiFetch('clients&status=active'),
+            apiFetch('requests&status=open'),
+            apiFetch('bookings&status=pending&limit=50'),
+            apiFetch('bookings&status=approved&limit=50'),
+            apiFetch('contacts&status=new&limit=20'),
+            apiFetch('waitlist&limit=1')
+        ]);
+
+        // Ledger
+        $('led-next').textContent = stats.nextBooking
+            ? `${dayLabel(stats.nextBooking.date)} ${asDate(stats.nextBooking.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}, ${formatTime12(stats.nextBooking.start_time)}`
+            : 'None booked';
+        $('led-mrr').textContent = money(clients.summary.mrr);
+        $('led-clients').textContent = clients.clients.length;
+        $('led-ontime').textContent = clients.summary.on_time_pct === null ? '—' : `${clients.summary.on_time_pct}%`;
+        $('led-waitlist').textContent = wl.counts.all;
+
+        // Needs you: overdue requests, then call requests, then open requests, then messages
+        const today = todayISO();
+        const items = [];
+        requests.requests.filter(r => r.state !== 'replied').forEach(r => {
+            const overdue = r.state === 'overdue';
+            items.push({ rank: overdue ? 0 : 2, sort: r.minutes_left, html: `
+                <div class="row ${overdue ? 'k-overdue' : 'k-request'}">
+                    <div class="row-main">
+                        <div class="kind">${overdue ? 'Overdue client request' : 'Client request'}${r.urgent ? ' · <span class="tag-urgent">Urgent</span>' : ''}</div>
+                        <div class="row-title">${esc(r.summary)}</div>
+                        <div class="row-sub"><span>${esc(r.client_business || r.client_name)}</span><span class="plan plan-${esc(r.client_plan)}">${esc(r.plan_name)}</span><span>${relDue(r.minutes_left)}</span></div>
+                    </div>
+                    <div class="row-actions">
+                        ${r.client_email ? `<a class="act" href="${mailto(r.client_email, 'Re: ' + r.summary)}">Email</a>` : ''}
+                        <button class="act go" data-act="request-replied" data-id="${r.id}">Mark replied</button>
+                    </div>
+                </div>` });
+        });
+        pending.bookings.filter(b => b.date >= today).forEach(b => {
+            items.push({ rank: 1, sort: b.date + b.start_time, html: `
+                <div class="row k-call">
+                    <div class="row-main">
+                        <div class="kind">Call request</div>
+                        <div class="row-title">${esc(b.name)}</div>
+                        <div class="row-sub"><span>${dayLabel(b.date)}, ${asDate(b.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} at <time>${formatTime12(b.start_time)}</time></span><a href="${mailto(b.email)}">${esc(b.email)}</a>${b.phone ? `<a href="${telHref(b.phone)}">${esc(b.phone)}</a>` : ''}</div>
+                    </div>
+                    <div class="row-actions">
+                        <button class="act" data-act="booking-status" data-status="declined" data-id="${b.id}">Decline</button>
+                        <button class="act go" data-act="booking-status" data-status="approved" data-id="${b.id}">Approve</button>
+                    </div>
+                </div>` });
+        });
+        messages.contacts.forEach(c => {
+            items.push({ rank: 3, sort: -new Date(String(c.created_at).replace(' ', 'T')).getTime(), html: `
+                <div class="row k-message">
+                    <div class="row-main">
+                        <div class="kind">New message · ${stampDate(c.created_at)}</div>
+                        <div class="row-title">${esc(c.name)}${c.subject ? ` <span class="opt">· ${esc(c.subject)}</span>` : ''}</div>
+                        <div class="row-sub"><span>${esc(String(c.message).slice(0, 140))}${String(c.message).length > 140 ? '…' : ''}</span></div>
+                    </div>
+                    <div class="row-actions">
+                        <button class="act" data-act="contact-status" data-status="read" data-id="${c.id}">Mark read</button>
+                        <a class="act go" href="${mailto(c.email, 'Re: ' + (c.subject || 'Your message to BitGlow'))}" data-act="contact-reply" data-id="${c.id}">Reply</a>
+                    </div>
+                </div>` });
+        });
+        items.sort((a, b) => a.rank - b.rank || (a.sort < b.sort ? -1 : a.sort > b.sort ? 1 : 0));
+        needsEl.innerHTML = items.length ? items.map(i => i.html).join('')
+            : empty('You\'re all caught up.', 'New call requests, client requests and messages show up here.');
+
+        // Coming up: approved calls from today on
+        const upcoming = approved.bookings.filter(b => b.date >= today)
+            .sort((a, b) => (a.date + a.start_time).localeCompare(b.date + b.start_time)).slice(0, 6);
+        upEl.innerHTML = upcoming.length ? upcoming.map(b => callRow(b)).join('')
+            : empty('', 'No approved calls coming up.');
+    } catch (err) {
+        needsEl.innerHTML = empty('Couldn\'t load today.', 'Refresh the page to try again.');
+        upEl.innerHTML = '';
+    }
+}
+
+// ============================================================================
+// Calls (bookings)
 // ============================================================================
 
 let bookingFilter = '';
 let bookingPage = 1;
 
-document.getElementById('booking-filters').addEventListener('click', (e) => {
-    if (!e.target.classList.contains('filter-btn')) return;
-    bookingFilter = e.target.dataset.status;
-    bookingPage = 1;
-    document.querySelectorAll('#booking-filters .filter-btn').forEach(b => b.classList.toggle('active', b === e.target));
-    loadBookings();
-});
+function callRow(b, withNotes = false) {
+    const past = b.date < todayISO();
+    return `
+    <div class="row call${past ? ' is-past' : ''}" data-id="${b.id}">
+        <div class="when">
+            <b>${dayLabel(b.date)}</b>
+            <span>${asDate(b.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span>
+            <time>${formatTime12(b.start_time)} PT</time>
+        </div>
+        <div class="row-main">
+            <div class="row-title">${esc(b.name)}</div>
+            <div class="row-sub">
+                <a href="${mailto(b.email)}">${esc(b.email)}</a>
+                ${b.phone ? `<a href="${telHref(b.phone)}">${esc(b.phone)}</a>` : ''}
+            </div>
+        </div>
+        <div class="row-side">
+            <span class="pill pill-${esc(b.status)}">${{ pending: 'To approve', approved: 'Approved', completed: 'Done', declined: 'Declined' }[b.status] || esc(b.status)}</span>
+            ${withNotes ? `<div class="row-actions">
+                ${b.status === 'pending' ? `
+                    <button class="act" data-act="booking-status" data-status="declined" data-id="${b.id}">Decline</button>
+                    <button class="act go" data-act="booking-status" data-status="approved" data-id="${b.id}">Approve</button>` : ''}
+                ${b.status === 'approved' ? `<button class="act" data-act="booking-status" data-status="completed" data-id="${b.id}">Mark done</button>` : ''}
+                <button class="act quiet" data-act="booking-delete" data-id="${b.id}">Delete</button>
+            </div>` : ''}
+        </div>
+        ${withNotes ? `<div class="notes">
+            <textarea rows="1" placeholder="Add notes about this call" aria-label="Notes for the call with ${esc(b.name)}" data-notes="${b.id}">${esc(b.notes || '')}</textarea>
+        </div>` : ''}
+    </div>`;
+}
+
+function bindSeg(id, key, onChange) {
+    $(id).addEventListener('click', (e) => {
+        const btn = e.target.closest('button');
+        if (!btn) return;
+        $(id).querySelectorAll('button').forEach(b => b.classList.toggle('active', b === btn));
+        onChange(btn.dataset[key]);
+    });
+}
+
+bindSeg('booking-filters', 'status', (v) => { bookingFilter = v; bookingPage = 1; loadBookings(); });
 
 async function loadBookings() {
-    const list = document.getElementById('bookings-list');
-    const pagEl = document.getElementById('bookings-pagination');
-
+    const list = $('bookings-list');
+    const pagEl = $('bookings-pagination');
     try {
         const params = new URLSearchParams({ page: bookingPage, limit: 15 });
         if (bookingFilter) params.set('status', bookingFilter);
-
         const data = await apiFetch(`bookings&${params}`);
-
-        if (data.bookings.length === 0) {
-            list.innerHTML = '<div class="empty-state">No bookings found.</div>';
+        if (!data.bookings.length) {
+            list.innerHTML = empty(bookingFilter ? 'No calls here.' : 'No calls yet.', bookingFilter ? '' : 'When someone books a call from the web design pages, it shows up here.');
             pagEl.innerHTML = '';
             return;
         }
-
-        list.innerHTML = data.bookings.map(b => `
-            <div class="item-card" data-id="${b.id}">
-                <div class="item-top">
-                    <div class="item-meta">
-                        <span class="item-name">${esc(b.name)}</span>
-                        <span class="item-email">${esc(b.email)}</span>
-                        ${b.phone ? `<a class="item-email" href="tel:${esc(b.phone.replace(/[^0-9+]/g, ''))}">${esc(b.phone)}</a>` : ''}
-                        <div class="item-datetime">${formatDate(b.date)} &middot; ${formatTime12(b.start_time)} – ${formatTime12(b.end_time)} PT</div>
-                    </div>
-                    <span class="item-status status-${b.status}">${b.status}</span>
-                </div>
-                <div class="item-notes">
-                    <textarea placeholder="Notes..." rows="1" data-booking-notes="${b.id}">${esc(b.notes || '')}</textarea>
-                </div>
-                <div class="item-actions">
-                    ${b.status === 'pending' ? `
-                        <button class="btn-action approve" onclick="updateBooking(${b.id}, 'approved')">Approve</button>
-                        <button class="btn-action decline" onclick="updateBooking(${b.id}, 'declined')">Decline</button>
-                    ` : ''}
-                    ${b.status === 'approved' ? `
-                        <button class="btn-action" onclick="updateBooking(${b.id}, 'completed')">Complete</button>
-                    ` : ''}
-                    <button class="btn-action" onclick="saveBookingNotes(${b.id})">Save Notes</button>
-                    <button class="btn-action delete" onclick="deleteBooking(${b.id})">Delete</button>
-                </div>
-            </div>
-        `).join('');
-
+        list.innerHTML = data.bookings.map(b => callRow(b, true)).join('');
         renderPagination(pagEl, data.total, data.page, data.limit, (p) => { bookingPage = p; loadBookings(); });
     } catch {
-        list.innerHTML = '<div class="empty-state">Failed to load bookings.</div>';
+        list.innerHTML = empty('Couldn\'t load calls.', 'Refresh the page to try again.');
     }
 }
 
-async function updateBooking(id, status) {
-    await apiFetch('update-booking', { method: 'POST', body: JSON.stringify({ id, status }) });
-    loadBookings();
-    loadStats();
-}
-
-async function saveBookingNotes(id) {
-    const textarea = document.querySelector(`textarea[data-booking-notes="${id}"]`);
-    if (!textarea) return;
-    await apiFetch('update-booking', { method: 'POST', body: JSON.stringify({ id, notes: textarea.value }) });
-}
-
-async function deleteBooking(id) {
-    if (!confirm('Delete this booking?')) return;
-    await apiFetch('delete-booking', { method: 'POST', body: JSON.stringify({ id }) });
-    loadBookings();
-    loadStats();
-}
+// Notes save when you leave the box
+document.addEventListener('focusout', async (e) => {
+    const ta = e.target.closest('textarea[data-notes]');
+    if (!ta || ta.value === ta.defaultValue) return;
+    try {
+        const res = await post('update-booking', { id: Number(ta.dataset.notes), notes: ta.value });
+        if (res && res.success === false) throw new Error();
+        ta.defaultValue = ta.value;
+        const tag = document.createElement('span');
+        tag.className = 'saved';
+        tag.textContent = 'Saved';
+        ta.parentElement.appendChild(tag);
+        setTimeout(() => tag.remove(), 1800);
+    } catch {
+        toast('Notes didn\'t save. Try again.', true);
+    }
+});
 
 // ============================================================================
 // Messages
@@ -246,66 +388,45 @@ async function deleteBooking(id) {
 let messageFilter = '';
 let messagePage = 1;
 
-document.getElementById('message-filters').addEventListener('click', (e) => {
-    if (!e.target.classList.contains('filter-btn')) return;
-    messageFilter = e.target.dataset.status;
-    messagePage = 1;
-    document.querySelectorAll('#message-filters .filter-btn').forEach(b => b.classList.toggle('active', b === e.target));
-    loadMessages();
-});
+bindSeg('message-filters', 'status', (v) => { messageFilter = v; messagePage = 1; loadMessages(); });
 
 async function loadMessages() {
-    const list = document.getElementById('messages-list');
-    const pagEl = document.getElementById('messages-pagination');
-
+    const list = $('messages-list');
+    const pagEl = $('messages-pagination');
     try {
         const params = new URLSearchParams({ page: messagePage, limit: 15 });
         if (messageFilter) params.set('status', messageFilter);
-
         const data = await apiFetch(`contacts&${params}`);
-
-        if (data.contacts.length === 0) {
-            list.innerHTML = '<div class="empty-state">No messages found.</div>';
+        if (!data.contacts.length) {
+            list.innerHTML = empty(messageFilter ? 'No messages here.' : 'No messages yet.');
             pagEl.innerHTML = '';
             return;
         }
-
         list.innerHTML = data.contacts.map(c => `
-            <div class="item-card" data-id="${c.id}">
-                <div class="item-top">
-                    <div class="item-meta">
-                        <span class="item-name">${esc(c.name)}</span>
-                        <span class="item-email">${esc(c.email)}</span>
-                        <div class="item-datetime">${c.subject ? esc(c.subject) + ' &middot; ' : ''}${new Date(c.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</div>
+            <div class="row${c.status === 'new' ? ' is-new' : ''}">
+                <div class="row-main">
+                    <div class="row-title">${esc(c.name)}</div>
+                    <div class="row-sub">
+                        <a href="${mailto(c.email)}">${esc(c.email)}</a>
+                        <span>${stampDate(c.created_at)}</span>
+                        ${c.subject ? `<span>${esc(c.subject)}</span>` : ''}
                     </div>
-                    <span class="item-status status-${c.status}">${c.status}</span>
                 </div>
-                <div class="item-message">${esc(c.message)}</div>
-                <div class="item-actions">
-                    ${c.status === 'new' ? `<button class="btn-action" onclick="updateContact(${c.id}, 'read')">Mark Read</button>` : ''}
-                    ${c.status !== 'archived' ? `<button class="btn-action" onclick="updateContact(${c.id}, 'archived')">Archive</button>` : ''}
-                    <button class="btn-action delete" onclick="deleteContact(${c.id})">Delete</button>
+                <div class="row-side">
+                    <span class="pill pill-${esc(c.status)}">${{ new: 'New', read: 'Read', archived: 'Archived' }[c.status] || esc(c.status)}</span>
                 </div>
-            </div>
-        `).join('');
-
+                <div class="row-body">${esc(c.message)}</div>
+                <div class="row-actions row-full">
+                    <button class="act quiet" data-act="contact-delete" data-id="${c.id}">Delete</button>
+                    ${c.status === 'new' ? `<button class="act" data-act="contact-status" data-status="read" data-id="${c.id}">Mark read</button>` : ''}
+                    ${c.status !== 'archived' ? `<button class="act" data-act="contact-status" data-status="archived" data-id="${c.id}">Archive</button>` : ''}
+                    <a class="act go" href="${mailto(c.email, 'Re: ' + (c.subject || 'Your message to BitGlow'))}" data-act="contact-reply" data-id="${c.id}" data-was="${esc(c.status)}">Reply</a>
+                </div>
+            </div>`).join('');
         renderPagination(pagEl, data.total, data.page, data.limit, (p) => { messagePage = p; loadMessages(); });
     } catch {
-        list.innerHTML = '<div class="empty-state">Failed to load messages.</div>';
+        list.innerHTML = empty('Couldn\'t load messages.', 'Refresh the page to try again.');
     }
-}
-
-async function updateContact(id, status) {
-    await apiFetch('update-contact', { method: 'POST', body: JSON.stringify({ id, status }) });
-    loadMessages();
-    loadStats();
-}
-
-async function deleteContact(id) {
-    if (!confirm('Delete this message?')) return;
-    await apiFetch('delete-contact', { method: 'POST', body: JSON.stringify({ id }) });
-    loadMessages();
-    loadStats();
 }
 
 // ============================================================================
@@ -313,84 +434,64 @@ async function deleteContact(id) {
 // ============================================================================
 
 const WAITLIST_LABELS = { kit: 'Kit', ready: 'Ready to play', either: 'Not sure' };
-const WAITLIST_BADGES = { kit: 'status-completed', ready: 'status-approved', either: 'status-cancelled' };
 let waitlistFilter = '';
 let waitlistPage = 1;
 
-document.getElementById('waitlist-filters').addEventListener('click', (e) => {
-    const btn = e.target.closest('.filter-btn');
-    if (!btn) return;
-    waitlistFilter = btn.dataset.interest;
-    waitlistPage = 1;
-    document.querySelectorAll('#waitlist-filters .filter-btn').forEach(b => b.classList.toggle('active', b === btn));
-    loadWaitlist();
-});
+bindSeg('waitlist-filters', 'interest', (v) => { waitlistFilter = v; waitlistPage = 1; loadWaitlist(); });
 
 async function loadWaitlist() {
-    const list = document.getElementById('waitlist-list');
-    const pagEl = document.getElementById('waitlist-pagination');
-
+    const list = $('waitlist-list');
+    const pagEl = $('waitlist-pagination');
     try {
         const params = new URLSearchParams({ page: waitlistPage, limit: 50 });
         if (waitlistFilter) params.set('interest', waitlistFilter);
         const data = await apiFetch(`waitlist&${params}`);
 
-        document.querySelectorAll('#waitlist-filters .filter-btn').forEach(b => {
+        $('waitlist-filters').querySelectorAll('button').forEach(b => {
             const key = b.dataset.interest || 'all';
-            const label = key === 'all' ? 'All' : WAITLIST_LABELS[key];
-            b.textContent = `${label} (${data.counts[key] || 0})`;
+            b.innerHTML = `${key === 'all' ? 'All' : WAITLIST_LABELS[key]}<span class="n">${data.counts[key] || 0}</span>`;
         });
 
-        if (data.entries.length === 0) {
-            list.innerHTML = `<div class="empty-state">${data.counts.all ? 'No signups in this group.' : 'No signups yet. They show up here when someone joins from bitglow.tech/bit-party/.'}</div>`;
+        if (!data.entries.length) {
+            list.innerHTML = data.counts.all ? empty('No signups in this group.')
+                : empty('No signups yet.', 'They show up here when someone joins from bitglow.tech/bit-party.');
             pagEl.innerHTML = '';
             return;
         }
-
         list.innerHTML = data.entries.map(w => `
-            <div class="item-card" data-id="${w.id}">
-                <div class="item-top">
-                    <div class="item-meta">
-                        <span class="item-email">${esc(w.email)}</span>
-                        <div class="item-datetime">Joined ${new Date(w.created_at.replace(' ', 'T')).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</div>
-                    </div>
-                    <span class="item-status ${WAITLIST_BADGES[w.interest] || ''}">${esc(WAITLIST_LABELS[w.interest] || w.interest)}</span>
+            <div class="row">
+                <div class="row-main">
+                    <div class="row-title"><a href="${mailto(w.email)}">${esc(w.email)}</a></div>
+                    <div class="row-sub"><span>Joined ${stampDate(w.created_at)}</span></div>
                 </div>
-                <div class="item-actions">
-                    <button class="btn-action delete" onclick="deleteWaitlist(${w.id})">Remove</button>
+                <div class="row-side inline">
+                    <span class="pill pill-${esc(w.interest)}">${esc(WAITLIST_LABELS[w.interest] || w.interest)}</span>
+                    <button class="act quiet" data-act="waitlist-delete" data-id="${w.id}">Remove</button>
                 </div>
-            </div>
-        `).join('');
-
+            </div>`).join('');
         renderPagination(pagEl, data.total, data.page, data.limit, (p) => { waitlistPage = p; loadWaitlist(); });
     } catch {
-        list.innerHTML = '<div class="empty-state">Couldn\'t load the waitlist. Refresh the page to try again.</div>';
+        list.innerHTML = empty('Couldn\'t load the waitlist.', 'Refresh the page to try again.');
     }
 }
 
-async function deleteWaitlist(id) {
-    if (!confirm('Remove this email from the waitlist?')) return;
-    await apiFetch('delete-waitlist', { method: 'POST', body: JSON.stringify({ id }) });
-    loadWaitlist();
-}
-
-document.getElementById('waitlist-csv-btn').addEventListener('click', async (e) => {
+$('waitlist-csv-btn').addEventListener('click', async (e) => {
     const btn = e.currentTarget;
     btn.disabled = true;
     try {
         const resp = await fetch(`${API_BASE}?action=waitlist-csv`, { headers: { 'Authorization': `Bearer ${getToken()}` } });
         if (resp.status === 401) { clearToken(); showLogin(); return; }
-        if (!resp.ok) throw new Error('Download failed');
+        if (!resp.ok) throw new Error();
         const url = URL.createObjectURL(await resp.blob());
         const a = document.createElement('a');
         a.href = url;
-        a.download = `bit-party-waitlist-${new Date().toISOString().slice(0, 10)}.csv`;
+        a.download = `bit-party-waitlist-${todayISO()}.csv`;
         document.body.appendChild(a);
         a.click();
         a.remove();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch {
-        alert('The CSV didn\'t download. Try again in a minute.');
+        toast('The CSV didn\'t download. Try again in a minute.', true);
     } finally {
         btn.disabled = false;
     }
@@ -400,275 +501,199 @@ document.getElementById('waitlist-csv-btn').addEventListener('click', async (e) 
 // Availability
 // ============================================================================
 
-const overrideForm = document.getElementById('override-form');
-const overrideType = document.getElementById('override-type');
-const timeFields = document.querySelector('.override-time-fields');
+const overrideForm = $('override-form');
 
-overrideType.addEventListener('change', () => {
-    timeFields.style.display = overrideType.value === 'time-range' ? 'grid' : 'none';
+overrideForm.addEventListener('change', (e) => {
+    if (e.target.name === 'type') $('override-times').hidden = e.target.value !== 'time-range';
 });
 
 overrideForm.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const date = document.getElementById('override-date').value;
-    if (!date) { alert('Please select a date.'); return; }
-
-    const body = { date, is_blocked: 1, reason: document.getElementById('override-reason').value || null };
-
-    if (overrideType.value === 'time-range') {
-        body.start_time = document.getElementById('override-start').value;
-        body.end_time = document.getElementById('override-end').value;
+    const partDay = overrideForm.elements.type.value === 'time-range';
+    const body = { date: $('override-date').value, is_blocked: 1, reason: $('override-reason').value || null };
+    if (partDay) {
+        body.start_time = $('override-start').value;
+        body.end_time = $('override-end').value;
+        if (body.start_time >= body.end_time) { toast('The end time needs to be after the start time.', true); return; }
     }
-
-    await apiFetch('add-override', { method: 'POST', body: JSON.stringify(body) });
+    await act(() => post('add-override', body), 'Time blocked');
     overrideForm.reset();
-    overrideType.value = 'full-day';
-    timeFields.style.display = 'none';
-    loadAvailability();
+    $('override-times').hidden = true;
 });
 
 async function loadAvailability() {
-    const list = document.getElementById('overrides-list');
+    const list = $('overrides-list');
     try {
         const data = await apiFetch('availability');
-
-        if (data.overrides.length === 0) {
-            list.innerHTML = '<div class="empty-state">No overrides set. Default schedule is active.</div>';
+        const today = todayISO();
+        const rows = data.overrides.filter(o => !o.date || o.date >= today);
+        if (!rows.length) {
+            list.innerHTML = empty('Nothing blocked.', 'All weekday slots from 9 to 5 are open for booking.');
             return;
         }
-
-        list.innerHTML = data.overrides.map(o => {
-            const dateStr = o.date ? formatDate(o.date) : `Every ${['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][o.day_of_week]}`;
-            const timeStr = o.start_time && o.end_time ? `${formatTime12(o.start_time)} – ${formatTime12(o.end_time)}` : 'All day';
-
+        list.innerHTML = rows.map(o => {
+            const day = o.date ? longDate(o.date) : `Every ${['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][o.day_of_week]}`;
+            const time = o.start_time && o.end_time ? `<time>${formatTime12(o.start_time)}–${formatTime12(o.end_time)}</time>` : 'Whole day';
             return `
-                <div class="override-card">
-                    <div class="override-info">
-                        <span class="override-date">${dateStr}</span>
-                        <span class="override-time"> &middot; ${timeStr}</span>
-                        ${o.reason ? `<span class="override-reason"> &middot; ${esc(o.reason)}</span>` : ''}
+                <div class="row">
+                    <div class="row-main">
+                        <div class="row-title">${day}</div>
+                        <div class="row-sub"><span>${time}</span>${o.reason ? `<span>${esc(o.reason)}</span>` : ''}</div>
                     </div>
-                    <button class="btn-action delete" onclick="deleteOverride(${o.id})">Remove</button>
-                </div>
-            `;
+                    <div class="row-side inline"><button class="act" data-act="override-delete" data-id="${o.id}">Unblock</button></div>
+                </div>`;
         }).join('');
     } catch {
-        list.innerHTML = '<div class="empty-state">Failed to load overrides.</div>';
+        list.innerHTML = empty('Couldn\'t load blocked times.', 'Refresh the page to try again.');
     }
 }
 
-async function deleteOverride(id) {
-    await apiFetch('delete-override', { method: 'POST', body: JSON.stringify({ id }) });
-    loadAvailability();
-}
-
 // ============================================================================
-// Clients & care plans
+// Clients and care plans
 // ============================================================================
 
 let clientFilter = 'active';
 let clientsCache = [];
 let plansCache = {};
 
-const money = (n) => '$' + Number(n).toLocaleString('en-US');
-const fmtMins = (m) => {
-    if (!m) return '0m';
-    const h = Math.floor(m / 60), r = m % 60;
-    return h ? `${h}h${r ? ` ${r}m` : ''}` : `${r}m`;
-};
-const shortDate = (d) => d ? new Date(d + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '—';
-const clientLabel = (c) => c.business ? `${c.business} (${c.name})` : c.name;
-
-function relDue(mins) {
-    const abs = Math.abs(mins);
-    const txt = abs < 60 ? `${abs}m` : abs < 60 * 24 ? `${Math.round(abs / 60)}h` : `${Math.round(abs / 1440)}d`;
-    return mins < 0 ? `overdue by ${txt}` : `due in ${txt}`;
-}
-
-async function loadClientsBadge() {
-    try {
-        const data = await apiFetch('clients&status=active');
-        setClientsBadge(data.summary);
-    } catch { /* silent */ }
-}
-
-function setClientsBadge(summary) {
-    const badge = document.getElementById('clients-badge');
-    const n = summary.overdue || summary.open_requests;
-    badge.hidden = !n;
-    badge.textContent = n;
-    badge.classList.toggle('tab-badge-alert', summary.overdue > 0);
-}
+bindSeg('client-filters', 'status', (v) => { clientFilter = v; loadClients(); });
 
 function loadClientsTab() {
     loadClients();
     loadQueue();
 }
 
-document.getElementById('client-filters').addEventListener('click', (e) => {
-    if (!e.target.classList.contains('filter-btn')) return;
-    clientFilter = e.target.dataset.status;
-    document.querySelectorAll('#client-filters .filter-btn').forEach(b => b.classList.toggle('active', b === e.target));
-    loadClients();
-});
-
 async function loadClients() {
-    const list = document.getElementById('clients-list');
+    const list = $('clients-list');
     try {
         const data = await apiFetch(`clients&status=${clientFilter}`);
         clientsCache = data.clients;
         plansCache = data.plans;
         const s = data.summary;
 
-        document.getElementById('cs-active').textContent = data.clients.filter(c => c.status === 'active').length;
-        document.getElementById('cs-mrr').textContent = money(s.mrr);
-        document.getElementById('cs-open').textContent = s.open_requests;
-        const od = document.getElementById('cs-overdue');
-        od.textContent = s.overdue;
-        od.classList.toggle('is-alert', s.overdue > 0);
-        document.getElementById('cs-ontime').textContent = s.on_time_pct === null ? '—' : `${s.on_time_pct}%`;
-        setClientsBadge(s);
+        $('cs-active').textContent = data.clients.filter(c => c.status === 'active').length;
+        $('cs-mrr').textContent = money(s.mrr);
+        $('cs-open').textContent = s.open_requests;
+        $('cs-overdue').textContent = s.overdue;
+        $('cs-overdue').classList.toggle('is-alert', s.overdue > 0);
+        $('cs-ontime').textContent = s.on_time_pct === null ? '—' : `${s.on_time_pct}%`;
 
-        if (data.clients.length === 0) {
-            list.innerHTML = '<div class="empty-state">No clients yet. Add your first care plan client.</div>';
+        if (!data.clients.length) {
+            list.innerHTML = empty('No clients yet.', 'Add your first care plan client to track their requests and time.');
             return;
         }
 
+        const now = todayISO();
         list.innerHTML = data.clients.map(c => {
             const allowed = c.minutes_allowed;
             const pct = allowed ? Math.min(100, Math.round(100 * c.minutes_used / allowed)) : 0;
             const over = allowed && c.minutes_used > allowed ? c.minutes_used - allowed : 0;
             const usageClass = over ? 'over' : pct >= 80 ? 'near' : '';
-            const termNote = c.min_term_end && c.min_term_end > new Date().toISOString().slice(0, 10) ? ` · min. term ends ${shortDate(c.min_term_end)}` : '';
             return `
-            <div class="item-card client-card" data-id="${c.id}">
-                <div class="item-top">
-                    <div class="item-meta">
-                        <span class="item-name">${esc(c.business || c.name)}</span>
-                        ${c.business ? `<span class="item-email"> · ${esc(c.name)}</span>` : ''}
-                        <div class="client-contact">
-                            ${c.email ? `<a href="mailto:${esc(c.email)}">${esc(c.email)}</a>` : ''}
-                            ${c.phone ? `<span>${esc(c.phone)}</span>` : ''}
-                            ${/^https?:\/\//i.test(c.website || '') ? `<a href="${esc(c.website)}" target="_blank" rel="noopener noreferrer">site ↗</a>` : ''}
-                        </div>
-                    </div>
-                    <div class="client-plan">
-                        <span class="plan-badge plan-${c.plan}">${esc(c.plan_name)}</span>
-                        ${c.status !== 'active' ? `<span class="item-status status-${c.status}">${c.status}</span>` : ''}
+            <div class="row client" data-id="${c.id}">
+                <div class="row-main">
+                    <div class="row-title">${esc(c.business || c.name)}${c.business ? ` <span class="opt">· ${esc(c.name)}</span>` : ''}</div>
+                    <div class="row-sub">
+                        ${c.email ? `<a href="${mailto(c.email)}">${esc(c.email)}</a>` : ''}
+                        ${c.phone ? `<a href="${telHref(c.phone)}">${esc(c.phone)}</a>` : ''}
+                        ${/^https?:\/\//i.test(c.website || '') ? `<a href="${esc(c.website)}" target="_blank" rel="noopener noreferrer">${esc(c.website.replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, ''))}</a>` : ''}
                     </div>
                 </div>
-                <div class="client-facts">
-                    ${c.plan_price ? `<span>${money(c.plan_price)}/mo${c.billing === 'annual' ? ' · billed yearly' : ''}</span>` : ''}
-                    ${c.next_billing ? `<span>next bill ${shortDate(c.next_billing)}${termNote}</span>` : ''}
-                    <span>reply: ${esc(c.response_label)}</span>
-                    ${c.open_requests ? `<span class="fact-alert">${c.open_requests} open request${c.open_requests > 1 ? 's' : ''}</span>` : ''}
+                <div class="row-side">
+                    <span class="plan plan-${esc(c.plan)}">${esc(c.plan_name)}</span>
+                    ${c.status !== 'active' ? `<span class="pill pill-${esc(c.status)}">${esc(c.status[0].toUpperCase() + c.status.slice(1))}</span>` : ''}
+                </div>
+                <div class="facts">
+                    ${c.plan_price ? `<span class="money">${money(c.plan_price)}/mo${c.billing === 'annual' ? ', billed yearly' : ''}</span>` : ''}
+                    ${c.next_billing ? `<span>Next bill ${shortDate(c.next_billing)}</span>` : ''}
+                    ${c.min_term_end && c.min_term_end > now ? `<span>Minimum term ends ${shortDate(c.min_term_end)}</span>` : ''}
+                    <span>Replies: ${esc(c.response_label)}</span>
+                    ${c.open_requests ? `<span class="warn">${c.open_requests} open request${c.open_requests > 1 ? 's' : ''}</span>` : ''}
                 </div>
                 ${allowed ? `
                 <div class="usage">
-                    <div class="usage-bar"><div class="usage-fill ${usageClass}" style="width:${pct}%"></div></div>
-                    <span class="usage-text ${usageClass}">${fmtMins(c.minutes_used)} of ${fmtMins(allowed)} this month${over ? ` · ${fmtMins(over)} over (bill hourly)` : ''}</span>
+                    <div class="usage-bar" role="img" aria-label="${pct}% of this month's time used"><div class="usage-fill ${usageClass}" style="width:${pct}%"></div></div>
+                    <span class="usage-text ${usageClass}">${fmtMins(c.minutes_used)} of ${fmtMins(allowed)} this month${over ? `, ${fmtMins(over)} over (bill hourly)` : ''}</span>
                 </div>` : ''}
-                ${c.notes ? `<div class="item-message">${esc(c.notes)}</div>` : ''}
-                <div class="item-actions">
-                    <button class="btn-action" onclick="openTimeDialog(${c.id})">Log time</button>
-                    <button class="btn-action" onclick="openRequestDialog(${c.id})">New request</button>
-                    <button class="btn-action" onclick="toggleClientHistory(${c.id}, this)">History</button>
-                    <button class="btn-action" onclick="openClientDialog(${c.id})">Edit</button>
-                    <button class="btn-action delete" onclick="deleteClient(${c.id})">Delete</button>
+                ${c.notes ? `<div class="row-body">${esc(c.notes)}</div>` : ''}
+                <div class="row-actions row-full">
+                    <button class="act quiet" data-act="client-delete" data-id="${c.id}">Delete</button>
+                    <button class="act" data-act="client-edit" data-id="${c.id}">Edit</button>
+                    <button class="act" data-act="client-history" data-id="${c.id}" aria-expanded="false">History</button>
+                    <button class="act" data-act="client-request" data-id="${c.id}">Log request</button>
+                    <button class="act go" data-act="client-time" data-id="${c.id}">Log time</button>
                 </div>
-                <div class="client-history" id="history-${c.id}" hidden></div>
+                <div class="history" id="history-${c.id}" hidden></div>
             </div>`;
         }).join('');
     } catch {
-        list.innerHTML = '<div class="empty-state">Failed to load clients.</div>';
+        list.innerHTML = empty('Couldn\'t load clients.', 'Refresh the page to try again.');
     }
 }
 
 async function loadQueue() {
-    const list = document.getElementById('queue-list');
+    const list = $('queue-list');
     try {
         const data = await apiFetch('requests&status=open');
-        if (data.requests.length === 0) {
-            list.innerHTML = '<div class="empty-state">Inbox zero. Nothing waiting on you.</div>';
+        if (!data.requests.length) {
+            list.innerHTML = empty('Nothing waiting on you.', 'Log a request when a client emails or calls, and its reply deadline is tracked here.');
             return;
         }
         list.innerHTML = data.requests.map(r => {
-            const dueTxt = r.state === 'replied'
-                ? `replied${r.replied_late ? ' late' : ''} · waiting to resolve`
-                : `${relDue(r.minutes_left)} · ${esc(r.due_label)}`;
+            const label = r.state === 'replied' ? `Replied${r.replied_late ? ' late' : ''}, not resolved` : relDue(r.minutes_left);
             return `
-            <div class="item-card queue-item state-${r.state}${r.urgent ? ' is-urgent' : ''}">
-                <div class="item-top">
-                    <div class="item-meta">
-                        <span class="item-name">${esc(r.summary)}</span>
-                        <div class="queue-sub">${esc(r.client_business || r.client_name)} · <span class="plan-badge plan-${r.client_plan}">${esc(r.plan_name)}</span>${r.urgent ? ' <span class="urgent-tag">URGENT</span>' : ''} · received ${esc(r.received_label)}</div>
+            <div class="row">
+                <div class="row-main">
+                    <div class="row-title">${esc(r.summary)}${r.urgent ? ' <span class="tag-urgent">Urgent</span>' : ''}</div>
+                    <div class="row-sub">
+                        <span>${esc(r.client_business || r.client_name)}</span>
+                        <span class="plan plan-${esc(r.client_plan)}">${esc(r.plan_name)}</span>
+                        <span>Received ${esc(r.received_label)}</span>
+                        ${r.state !== 'replied' ? `<span>Reply by ${esc(r.due_label)}</span>` : ''}
                     </div>
-                    <span class="due-pill due-${r.state}">${dueTxt}</span>
                 </div>
-                <div class="item-actions">
-                    ${r.state !== 'replied' ? `<button class="btn-action approve" onclick="updateRequest(${r.id}, 'replied')">Mark replied</button>` : ''}
-                    <button class="btn-action" onclick="updateRequest(${r.id}, 'resolved')">Resolve</button>
-                    ${r.client_email ? `<a class="btn-action" href="mailto:${esc(r.client_email)}?subject=${encodeURIComponent('Re: ' + r.summary)}">Email</a>` : ''}
-                    <button class="btn-action delete" onclick="deleteRequest(${r.id})">Delete</button>
+                <div class="row-side">
+                    <span class="pill pill-${esc(r.state)}">${label}</span>
+                    <div class="row-actions">
+                        <button class="act quiet" data-act="request-delete" data-id="${r.id}">Delete</button>
+                        ${r.client_email ? `<a class="act" href="${mailto(r.client_email, 'Re: ' + r.summary)}">Email</a>` : ''}
+                        ${r.state !== 'replied' ? `<button class="act" data-act="request-replied" data-id="${r.id}">Mark replied</button>` : ''}
+                        <button class="act go" data-act="request-resolved" data-id="${r.id}">Resolve</button>
+                    </div>
                 </div>
             </div>`;
         }).join('');
     } catch {
-        list.innerHTML = '<div class="empty-state">Failed to load requests.</div>';
+        list.innerHTML = empty('Couldn\'t load requests.', 'Refresh the page to try again.');
     }
 }
 
-async function updateRequest(id, op) {
-    await apiFetch('update-request', { method: 'POST', body: JSON.stringify({ id, op }) });
-    loadClientsTab();
-}
-
-async function deleteRequest(id) {
-    if (!confirm('Delete this request?')) return;
-    await apiFetch('delete-request', { method: 'POST', body: JSON.stringify({ id }) });
-    loadClientsTab();
-}
-
-async function deleteClient(id) {
-    const c = clientsCache.find(x => x.id == id);
-    if (!confirm(`Delete ${c ? clientLabel(c) : 'this client'} and all their requests and time entries? Tip: set status to Cancelled instead to keep history.`)) return;
-    await apiFetch('delete-client', { method: 'POST', body: JSON.stringify({ id }) });
-    loadClientsTab();
-}
-
-async function toggleClientHistory(id, btn) {
-    const box = document.getElementById(`history-${id}`);
-    if (!box.hidden) { box.hidden = true; btn.textContent = 'History'; return; }
+async function showHistory(id, btn) {
+    const box = $(`history-${id}`);
+    if (!box.hidden) { box.hidden = true; btn.textContent = 'History'; btn.setAttribute('aria-expanded', 'false'); return; }
     box.hidden = false;
     btn.textContent = 'Hide history';
-    box.innerHTML = '<div class="empty-state">Loading…</div>';
+    btn.setAttribute('aria-expanded', 'true');
+    box.innerHTML = '<p class="h-empty">Loading…</p>';
     try {
         const data = await apiFetch(`client-detail&id=${id}`);
         const time = data.time.length ? data.time.map(t => `
-            <div class="history-row">
-                <span>${shortDate(t.date)}</span><span class="history-mins">${fmtMins(t.minutes)}</span>
-                <span class="history-note">${esc(t.note || '')}</span>
-                <button class="btn-action delete" onclick="deleteTime(${t.id}, ${id})">×</button>
-            </div>`).join('') : '<div class="history-empty">No time logged yet.</div>';
+            <div class="h-row">
+                <span>${shortDate(t.date)}</span><span class="mono">${fmtMins(t.minutes)}</span>
+                <span>${esc(t.note || '')}</span>
+                <button class="act quiet" data-act="time-delete" data-id="${t.id}" data-client="${id}" aria-label="Delete this time entry">Delete</button>
+            </div>`).join('') : '<p class="h-empty">No time logged yet.</p>';
         const reqs = data.requests.length ? data.requests.map(r => `
-            <div class="history-row">
+            <div class="h-row req">
                 <span>${esc(r.received_label)}</span>
-                <span class="history-note">${esc(r.summary)}</span>
-                <span class="due-pill due-${r.state}">${r.state}${r.replied_late ? ' (late)' : ''}</span>
-                ${r.state === 'resolved' ? `<button class="btn-action" onclick="updateRequest(${r.id}, 'reopen')">Reopen</button>` : ''}
-            </div>`).join('') : '<div class="history-empty">No requests yet.</div>';
-        box.innerHTML = `<h4>Time (last 30 entries)</h4>${time}<h4>Requests</h4>${reqs}`;
+                <span>${esc(r.summary)}</span>
+                <span class="pill pill-${esc(r.state)}">${esc(r.state[0].toUpperCase() + r.state.slice(1))}${r.replied_late ? ' (late)' : ''}</span>
+                ${r.state === 'resolved' ? `<button class="act" data-act="request-reopen" data-id="${r.id}">Reopen</button>` : '<span></span>'}
+            </div>`).join('') : '<p class="h-empty">No requests yet.</p>';
+        box.innerHTML = `<h3>Time logged (last 30 entries)</h3>${time}<h3>Requests</h3>${reqs}`;
     } catch {
-        box.innerHTML = '<div class="empty-state">Failed to load history.</div>';
+        box.innerHTML = '<p class="h-empty">Couldn\'t load history. Try again.</p>';
     }
-}
-
-async function deleteTime(id, clientId) {
-    if (!confirm('Delete this time entry?')) return;
-    await apiFetch('delete-time', { method: 'POST', body: JSON.stringify({ id }) });
-    await loadClients();
-    const btn = document.querySelector(`.client-card[data-id="${clientId}"] .item-actions button:nth-child(3)`);
-    if (btn) toggleClientHistory(clientId, btn);
 }
 
 // ── Dialogs ──
@@ -679,7 +704,7 @@ function localNow() {
     return d.toISOString().slice(0, 16);
 }
 
-function setupDialog(dialog, form, onSubmit) {
+function setupDialog(dialog, form, onSubmit, okMsg) {
     const errEl = form.querySelector('.dialog-error');
     form.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => dialog.close()));
     form.addEventListener('submit', async (e) => {
@@ -689,9 +714,11 @@ function setupDialog(dialog, form, onSubmit) {
         submit.disabled = true;
         try {
             const res = await onSubmit(Object.fromEntries(new FormData(form)));
-            if (res && res.success === false) throw new Error(res.error || 'Something went wrong');
+            if (res && res.success === false) throw new Error(res.error || 'That didn\'t save. Try again.');
             dialog.close();
-            loadClientsTab();
+            toast(okMsg);
+            refreshCounts();
+            loadView(currentView);
         } catch (err) {
             errEl.textContent = err.message;
             errEl.hidden = false;
@@ -701,57 +728,55 @@ function setupDialog(dialog, form, onSubmit) {
     });
 }
 
-const clientDialog = document.getElementById('client-dialog');
-const clientForm = document.getElementById('client-form');
-const requestDialog = document.getElementById('request-dialog');
-const requestForm = document.getElementById('request-form');
-const timeDialog = document.getElementById('time-dialog');
-const timeForm = document.getElementById('time-form');
+const clientDialog = $('client-dialog');
+const clientForm = $('client-form');
+const requestDialog = $('request-dialog');
+const requestForm = $('request-form');
+const timeDialog = $('time-dialog');
+const timeForm = $('time-form');
 
-setupDialog(clientDialog, clientForm, (data) =>
-    apiFetch('save-client', { method: 'POST', body: JSON.stringify({ ...data, id: data.id ? Number(data.id) : undefined }) }));
-setupDialog(requestDialog, requestForm, (data) =>
-    apiFetch('save-request', { method: 'POST', body: JSON.stringify({ ...data, client_id: Number(data.client_id), urgent: !!data.urgent }) }));
-setupDialog(timeDialog, timeForm, (data) =>
-    apiFetch('log-time', { method: 'POST', body: JSON.stringify({ ...data, client_id: Number(data.client_id), minutes: Number(data.minutes) }) }));
+setupDialog(clientDialog, clientForm, (d) =>
+    post('save-client', { ...d, id: d.id ? Number(d.id) : undefined }), 'Client saved');
+setupDialog(requestDialog, requestForm, (d) =>
+    post('save-request', { ...d, client_id: Number(d.client_id), urgent: !!d.urgent }), 'Request logged');
+setupDialog(timeDialog, timeForm, (d) =>
+    post('log-time', { ...d, client_id: Number(d.client_id), minutes: Number(d.minutes) }), 'Time logged');
 
 timeForm.querySelectorAll('[data-mins]').forEach(b => b.addEventListener('click', () => {
     timeForm.elements.minutes.value = b.dataset.mins;
 }));
 
-function openClientDialog(id) {
+async function openClientDialog(id) {
+    if (!Object.keys(plansCache).length) {
+        const data = await apiFetch('clients&status=all');
+        plansCache = data.plans;
+        clientsCache = data.clients;
+    }
     clientForm.reset();
     clientForm.querySelector('.dialog-error').hidden = true;
-    const select = document.getElementById('client-plan-select');
-    select.innerHTML = Object.entries(plansCache).map(([key, p]) =>
-        `<option value="${key}">${esc(p.name)}${p.price ? ` · $${p.price}/mo` : ''}</option>`).join('');
+    $('client-plan-select').innerHTML = Object.entries(plansCache).map(([key, p]) =>
+        `<option value="${esc(key)}">${esc(p.name)}${p.price ? `, $${p.price}/mo` : ''}</option>`).join('');
 
     const c = id ? clientsCache.find(x => x.id == id) : null;
-    document.getElementById('client-dialog-title').textContent = c ? 'Edit client' : 'Add client';
+    $('client-dialog-title').textContent = c ? 'Edit client' : 'Add client';
     const f = clientForm.elements;
     f.id.value = c ? c.id : '';
     ['name', 'business', 'email', 'phone', 'website', 'notes'].forEach(k => { f[k].value = c ? (c[k] || '') : ''; });
     f.plan.value = c ? c.plan : 'growth';
     f.billing.value = c ? c.billing : 'monthly';
     f.status.value = c ? c.status : 'active';
-    f.plan_start.value = c ? (c.plan_start || '') : new Date().toISOString().slice(0, 10);
+    f.plan_start.value = c ? (c.plan_start || '') : todayISO();
     clientDialog.showModal();
-}
-
-async function ensureAllClients() {
-    // Request dialog lists every active client, even when the list is filtered
-    const data = await apiFetch('clients&status=active');
-    return data.clients;
 }
 
 async function openRequestDialog(clientId) {
     requestForm.reset();
     requestForm.querySelector('.dialog-error').hidden = true;
-    const clients = await ensureAllClients();
-    if (!clients.length) { alert('Add a client first.'); return; }
-    const select = requestForm.elements.client_id;
-    select.innerHTML = clients.map(c => `<option value="${c.id}">${esc(clientLabel(c))} · ${esc(c.plan_name)}</option>`).join('');
-    if (clientId) select.value = clientId;
+    const data = await apiFetch('clients&status=active');
+    if (!data.clients.length) { toast('Add a client first.', true); return; }
+    requestForm.elements.client_id.innerHTML = data.clients.map(c =>
+        `<option value="${c.id}">${esc(clientLabel(c))}, ${esc(c.plan_name)}</option>`).join('');
+    if (clientId) requestForm.elements.client_id.value = clientId;
     requestForm.elements.received_at.value = localNow();
     requestDialog.showModal();
 }
@@ -761,58 +786,120 @@ function openTimeDialog(clientId) {
     timeForm.querySelector('.dialog-error').hidden = true;
     const c = clientsCache.find(x => x.id == clientId);
     timeForm.elements.client_id.value = clientId;
-    timeForm.elements.date.value = localNow().slice(0, 10);
-    document.getElementById('time-dialog-client').textContent = c ? clientLabel(c) : '';
+    timeForm.elements.date.value = todayISO();
+    $('time-dialog-client').textContent = c ? clientLabel(c) : '';
     timeDialog.showModal();
 }
 
-document.getElementById('new-client-btn').addEventListener('click', () => openClientDialog(null));
-document.getElementById('new-request-btn').addEventListener('click', () => openRequestDialog(null));
+$('new-client-btn').addEventListener('click', () => openClientDialog(null));
+$('new-request-btn').addEventListener('click', () => openRequestDialog(null));
 
 // ============================================================================
-// Utilities
+// Row actions (one listener for every list)
 // ============================================================================
 
-function esc(str) {
-    const div = document.createElement('div');
-    div.textContent = str;
-    return div.innerHTML;
-}
+document.addEventListener('click', async (e) => {
+    const el = e.target.closest('[data-act]');
+    if (!el) return;
+    const id = Number(el.dataset.id);
+    const a = el.dataset.act;
+
+    switch (a) {
+        case 'booking-status': {
+            const msg = { approved: 'Call approved', declined: 'Call declined', completed: 'Marked done' }[el.dataset.status];
+            el.disabled = true;
+            return act(() => post('update-booking', { id, status: el.dataset.status }), msg);
+        }
+        case 'booking-delete':
+            if (!confirm('Delete this call? This can\'t be undone.')) return;
+            return act(() => post('delete-booking', { id }), 'Call deleted');
+
+        case 'contact-status':
+            el.disabled = true;
+            return act(() => post('update-contact', { id, status: el.dataset.status }),
+                el.dataset.status === 'archived' ? 'Archived' : 'Marked read');
+        case 'contact-reply':
+            // The mailto link opens your email app; the message counts as read
+            if (el.dataset.was !== 'read' && el.dataset.was !== 'archived') {
+                post('update-contact', { id, status: 'read' }).then(() => { refreshCounts(); loadView(currentView); }).catch(() => {});
+            }
+            return;
+        case 'contact-delete':
+            if (!confirm('Delete this message? This can\'t be undone.')) return;
+            return act(() => post('delete-contact', { id }), 'Message deleted');
+
+        case 'waitlist-delete':
+            if (!confirm('Remove this email from the waitlist?')) return;
+            return act(() => post('delete-waitlist', { id }), 'Removed from the waitlist');
+
+        case 'override-delete':
+            return act(() => post('delete-override', { id }), 'Unblocked');
+
+        case 'request-replied':
+            el.disabled = true;
+            return act(() => post('update-request', { id, op: 'replied' }), 'Marked replied');
+        case 'request-resolved':
+            return act(() => post('update-request', { id, op: 'resolved' }), 'Resolved');
+        case 'request-reopen':
+            return act(() => post('update-request', { id, op: 'reopen' }), 'Reopened');
+        case 'request-delete':
+            if (!confirm('Delete this request?')) return;
+            return act(() => post('delete-request', { id }), 'Request deleted');
+
+        case 'client-time': return openTimeDialog(id);
+        case 'client-request': return openRequestDialog(id);
+        case 'client-edit': return openClientDialog(id);
+        case 'client-history': return showHistory(id, el);
+        case 'client-delete': {
+            const c = clientsCache.find(x => x.id == id);
+            if (!confirm(`Delete ${c ? clientLabel(c) : 'this client'} along with all their requests and logged time?\n\nTo keep their history, edit the client and set the status to Cancelled instead.`)) return;
+            return act(() => post('delete-client', { id }), 'Client deleted');
+        }
+        case 'time-delete': {
+            if (!confirm('Delete this time entry?')) return;
+            const clientId = el.dataset.client;
+            try { await post('delete-time', { id }); toast('Time entry deleted'); } catch { toast('That didn\'t delete. Try again.', true); }
+            await loadClients();
+            const btn = document.querySelector(`.client[data-id="${clientId}"] [data-act="client-history"]`);
+            if (btn) showHistory(clientId, btn);
+            return;
+        }
+    }
+});
+
+// ============================================================================
+// Pagination
+// ============================================================================
 
 function renderPagination(container, total, page, limit, onPage) {
     const pages = Math.ceil(total / limit);
-    if (pages <= 1) { container.innerHTML = ''; return; }
-
     container.innerHTML = '';
+    if (pages <= 1) return;
     for (let i = 1; i <= pages; i++) {
         const btn = document.createElement('button');
-        btn.className = `page-btn${i === page ? ' active' : ''}`;
+        btn.type = 'button';
+        btn.className = i === page ? 'active' : '';
+        if (i === page) btn.setAttribute('aria-current', 'page');
         btn.textContent = i;
-        btn.addEventListener('click', () => onPage(i));
+        btn.addEventListener('click', () => { onPage(i); window.scrollTo(0, 0); });
         container.appendChild(btn);
     }
 }
 
 // ============================================================================
-// Init — check for existing token
+// Start: reuse a saved session if it's still valid
 // ============================================================================
 
 (async function init() {
-    const token = getToken();
-    if (!token) { showLogin(); return; }
-
+    if (!getToken()) { showLogin(); return; }
     try {
         const resp = await fetch(`${API_BASE}?action=verify`, {
             method: 'POST',
-            headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' }
+            headers: { 'Authorization': `Bearer ${getToken()}`, 'Content-Type': 'application/json' }
         });
         const data = await resp.json();
-        if (data.valid) {
-            showDashboard();
-        } else {
-            clearToken();
-            showLogin();
-        }
+        if (data.valid) showDashboard();
+        else { clearToken(); showLogin(); }
     } catch {
         showLogin();
     }

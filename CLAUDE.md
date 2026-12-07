@@ -17,7 +17,7 @@ BitGlow is Jesse's studio site in Salem, OR (dark theme; mono/terminal styling o
 - `bitparty/`: holds only an `.htaccess` that forwards bitparty.bitglow.tech (a Hostinger subdomain whose folder is `/public_html/bitparty`) and old `/bitparty/` links to `/bit-party/`, keeping the rest of the path. Don't put pages here.
 - New or changed CSS/JS gets a `?v=YYYYMMDD` query on its `<link>`/`<script>`, because `.htaccess` lets browsers cache CSS and JS for a month.
 
-**Admin Panel** (`manage-bitglow.html`, `admin.js`, `admin.css`): Protected admin interface for managing bookings, scheduling, care plan clients (Clients tab) and the Bit Party waitlist (Waitlist tab, with a CSV download). Not indexed by search engines. Authenticates via `/api/admin.php`.
+**Admin Panel** (`manage-bitglow.html`, `admin.js`, `admin.css`): Protected admin interface with a sidebar (a top bar on phones) and hash-routed views: Today (everything waiting on Jesse plus upcoming calls), Calls, Messages, Clients (care plans, request deadlines, time logged), Availability and the Bit Party waitlist (in Bit Party's violet, with a CSV download). Uses the same tokens and fonts as `styles.css` but doesn't load it. Row buttons use `data-act` attributes handled by one click listener in `admin.js`. Not indexed by search engines. Authenticates via `/api/admin.php`.
 
 **PHP API** (`/api/`) — Backend, deployed on Hostinger:
 - `admin.php` — Admin panel endpoints (login, booking management)

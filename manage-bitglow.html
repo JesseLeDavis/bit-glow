@@ -7,273 +7,311 @@
     <title>BitGlow Admin</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;700&display=swap" rel="stylesheet">
-    <link rel="icon" type="image/svg+xml" href="assets/logo.svg">
-    <link rel="stylesheet" href="admin.css?v=20261207">
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="icon" type="image/svg+xml" href="/assets/logo.svg">
+    <link rel="stylesheet" href="/admin.css?v=20261208">
 </head>
 <body>
 
-    <!-- Login View -->
-    <div id="login-view" class="admin-login">
-        <div class="login-box">
-            <div class="login-header">
-                <span class="login-logo">BITGLOW</span>
-                <span class="login-sub">ADMIN PANEL</span>
+    <!-- ================================================================ Login -->
+    <div id="login-view" class="login" hidden>
+        <form id="login-form" class="login-card">
+            <div class="login-brand">
+                <img src="/assets/logo.svg" alt="" width="30" height="30">
+                <span>BitGlow</span>
             </div>
-            <form id="login-form">
-                <div class="form-group">
-                    <label for="login-password"><span class="prompt-mini">$</span> Password</label>
-                    <input type="password" id="login-password" name="password" required placeholder="Enter admin password" autofocus>
-                </div>
-                <button type="submit" class="btn-primary" id="login-btn">
-                    <span class="btn-text">AUTHENTICATE</span>
-                    <span class="btn-loader" style="display: none;">Verifying...</span>
-                </button>
-                <div class="login-error" style="display: none;"></div>
-            </form>
-        </div>
+            <h1>Sign in to the admin panel</h1>
+            <div class="field">
+                <label for="login-password">Password</label>
+                <input type="password" id="login-password" name="password" required autocomplete="current-password" autofocus>
+            </div>
+            <button type="submit" class="btn btn-primary btn-block" id="login-btn">Sign in</button>
+            <p class="login-error" role="alert" hidden></p>
+        </form>
     </div>
 
-    <!-- Dashboard View -->
-    <div id="dashboard-view" class="admin-dashboard" style="display: none;">
-        <header class="admin-header">
-            <div class="admin-header-left">
-                <span class="admin-title">BITGLOW ADMIN</span>
-                <span class="admin-prompt">root@bitglow:~/admin$</span>
+    <!-- ================================================================ App -->
+    <div id="dashboard-view" class="app" hidden>
+        <aside class="side">
+            <a class="side-brand" href="#today">
+                <img src="/assets/logo.svg" alt="" width="26" height="26">
+                <span>BitGlow <small>Admin</small></span>
+            </a>
+            <nav class="side-nav" aria-label="Admin sections">
+                <a href="#today" data-view="today">Today <span class="count" id="count-today" hidden></span></a>
+                <a href="#bookings" data-view="bookings">Calls <span class="count" id="count-bookings" hidden></span></a>
+                <a href="#messages" data-view="messages">Messages <span class="count" id="count-messages" hidden></span></a>
+                <a href="#clients" data-view="clients">Clients <span class="count" id="count-clients" hidden></span></a>
+                <a href="#availability" data-view="availability">Availability</a>
+                <a href="#waitlist" data-view="waitlist" class="nav-bp">Bit Party waitlist <span class="count" id="count-waitlist" hidden></span></a>
+            </nav>
+            <div class="side-foot">
+                <a href="/" target="_blank" rel="noopener">Open bitglow.tech</a>
+                <button type="button" id="logout-btn">Log out</button>
             </div>
-            <button class="btn-logout" id="logout-btn">LOGOUT</button>
-        </header>
+        </aside>
 
-        <!-- Stats -->
-        <div class="stats-grid" id="stats-grid">
-            <div class="stat-card">
-                <div class="stat-value" id="stat-pending">—</div>
-                <div class="stat-label">Pending Bookings</div>
-            </div>
-            <div class="stat-card">
-                <div class="stat-value" id="stat-week">—</div>
-                <div class="stat-label">This Week</div>
-            </div>
-            <div class="stat-card">
-                <div class="stat-value" id="stat-unread">—</div>
-                <div class="stat-label">Unread Messages</div>
-            </div>
-            <div class="stat-card">
-                <div class="stat-value stat-value-sm" id="stat-next">—</div>
-                <div class="stat-label">Next Booking</div>
-            </div>
-        </div>
+        <main class="main" id="main">
 
-        <!-- Tabs -->
-        <div class="admin-tabs">
-            <button class="tab-btn active" data-tab="bookings">Bookings</button>
-            <button class="tab-btn" data-tab="messages">Messages</button>
-            <button class="tab-btn" data-tab="availability">Availability</button>
-            <button class="tab-btn" data-tab="clients">Clients <span class="tab-badge" id="clients-badge" hidden></span></button>
-            <button class="tab-btn" data-tab="waitlist">Waitlist</button>
-        </div>
-
-        <!-- Bookings Tab -->
-        <div class="tab-content" id="tab-bookings">
-            <div class="tab-toolbar">
-                <div class="filter-bar" id="booking-filters">
-                    <button class="filter-btn active" data-status="">All</button>
-                    <button class="filter-btn" data-status="pending">Pending</button>
-                    <button class="filter-btn" data-status="approved">Approved</button>
-                    <button class="filter-btn" data-status="completed">Completed</button>
-                    <button class="filter-btn" data-status="declined">Declined</button>
-                </div>
-            </div>
-            <div id="bookings-list" class="items-list"></div>
-            <div id="bookings-pagination" class="pagination"></div>
-        </div>
-
-        <!-- Messages Tab -->
-        <div class="tab-content" id="tab-messages" style="display: none;">
-            <div class="tab-toolbar">
-                <div class="filter-bar" id="message-filters">
-                    <button class="filter-btn active" data-status="">All</button>
-                    <button class="filter-btn" data-status="new">New</button>
-                    <button class="filter-btn" data-status="read">Read</button>
-                    <button class="filter-btn" data-status="archived">Archived</button>
-                </div>
-            </div>
-            <div id="messages-list" class="items-list"></div>
-            <div id="messages-pagination" class="pagination"></div>
-        </div>
-
-        <!-- Bit Party Waitlist Tab -->
-        <div class="tab-content" id="tab-waitlist" style="display: none;">
-            <div class="tab-toolbar split">
-                <div class="filter-bar" id="waitlist-filters">
-                    <button class="filter-btn active" data-interest="">All</button>
-                    <button class="filter-btn" data-interest="kit">Kit</button>
-                    <button class="filter-btn" data-interest="ready">Ready to play</button>
-                    <button class="filter-btn" data-interest="either">Not sure</button>
-                </div>
-                <button class="btn-action" id="waitlist-csv-btn" type="button">Download CSV</button>
-            </div>
-            <div id="waitlist-list" class="items-list"></div>
-            <div id="waitlist-pagination" class="pagination"></div>
-        </div>
-
-        <!-- Availability Tab -->
-        <div class="tab-content" id="tab-availability" style="display: none;">
-            <div class="avail-section">
-                <h3 class="avail-heading">&gt; Default Schedule</h3>
-                <p class="avail-info">Monday – Friday, 9:00 AM – 5:00 PM (Pacific Time), 30-minute slots.</p>
-            </div>
-            <div class="avail-section">
-                <h3 class="avail-heading">&gt; Add Override</h3>
-                <form id="override-form" class="override-form">
-                    <div class="override-row">
-                        <div class="form-group">
-                            <label for="override-date"><span class="prompt-mini">$</span> Date</label>
-                            <input type="date" id="override-date" name="date">
-                        </div>
-                        <div class="form-group">
-                            <label><span class="prompt-mini">$</span> Block type</label>
-                            <select id="override-type" name="type">
-                                <option value="full-day">Block entire day</option>
-                                <option value="time-range">Block time range</option>
-                            </select>
-                        </div>
+            <!-- ── Today ── -->
+            <section class="view" id="view-today" hidden>
+                <header class="view-head">
+                    <div>
+                        <h1 id="today-hello">Today</h1>
+                        <p class="view-sub" id="today-date"></p>
                     </div>
-                    <div class="override-row override-time-fields" style="display: none;">
-                        <div class="form-group">
-                            <label for="override-start"><span class="prompt-mini">$</span> Start</label>
-                            <input type="time" id="override-start" name="start_time" value="09:00">
-                        </div>
-                        <div class="form-group">
-                            <label for="override-end"><span class="prompt-mini">$</span> End</label>
-                            <input type="time" id="override-end" name="end_time" value="17:00">
-                        </div>
-                    </div>
-                    <div class="form-group">
-                        <label for="override-reason"><span class="prompt-mini">$</span> Reason (optional)</label>
-                        <input type="text" id="override-reason" name="reason" placeholder="e.g. Holiday, doctor appointment">
-                    </div>
-                    <button type="submit" class="btn-primary btn-sm">Block Time</button>
-                </form>
-            </div>
-            <div class="avail-section">
-                <h3 class="avail-heading">&gt; Current Overrides</h3>
-                <div id="overrides-list" class="items-list"></div>
-            </div>
-        </div>
+                </header>
 
-        <!-- Clients Tab -->
-        <div class="tab-content" id="tab-clients" style="display: none;">
-            <div class="care-stats">
-                <div class="care-stat"><div class="care-stat-value" id="cs-active">—</div><div class="stat-label">Active clients</div></div>
-                <div class="care-stat"><div class="care-stat-value" id="cs-mrr">—</div><div class="stat-label">Monthly recurring</div></div>
-                <div class="care-stat"><div class="care-stat-value" id="cs-open">—</div><div class="stat-label">Awaiting reply</div></div>
-                <div class="care-stat"><div class="care-stat-value" id="cs-overdue">—</div><div class="stat-label">Overdue</div></div>
-                <div class="care-stat"><div class="care-stat-value" id="cs-ontime">—</div><div class="stat-label">On time (30 days)</div></div>
-            </div>
+                <dl class="ledger" id="today-ledger">
+                    <div><dt>Next call</dt><dd id="led-next">—</dd></div>
+                    <div><dt>Monthly recurring</dt><dd id="led-mrr">—</dd></div>
+                    <div><dt>Care plan clients</dt><dd id="led-clients">—</dd></div>
+                    <div><dt>Replies on time, 30 days</dt><dd id="led-ontime">—</dd></div>
+                    <div class="led-bp"><dt>Waitlist</dt><dd id="led-waitlist">—</dd></div>
+                </dl>
 
-            <div class="avail-section">
-                <div class="section-row">
-                    <h3 class="avail-heading">&gt; Needs a reply</h3>
-                    <button class="btn-primary btn-sm" id="new-request-btn">+ Log request</button>
+                <div class="panel">
+                    <div class="panel-head"><h2>Needs you</h2></div>
+                    <div id="needs-list" class="rows"></div>
                 </div>
-                <div id="queue-list" class="items-list"></div>
-            </div>
 
-            <div class="avail-section">
-                <div class="section-row">
-                    <h3 class="avail-heading">&gt; Clients</h3>
-                    <div class="section-row-actions">
-                        <div class="filter-bar" id="client-filters">
-                            <button class="filter-btn active" data-status="active">Active</button>
-                            <button class="filter-btn" data-status="all">All</button>
-                        </div>
-                        <button class="btn-primary btn-sm" id="new-client-btn">+ Add client</button>
+                <div class="panel">
+                    <div class="panel-head"><h2>Coming up</h2><a class="link" href="#bookings">All calls</a></div>
+                    <div id="upcoming-list" class="rows"></div>
+                </div>
+            </section>
+
+            <!-- ── Calls ── -->
+            <section class="view" id="view-bookings" hidden>
+                <header class="view-head">
+                    <div>
+                        <h1>Calls</h1>
+                        <p class="view-sub">Call requests from the booking form on the web design pages.</p>
+                    </div>
+                </header>
+                <div class="toolbar">
+                    <div class="seg" id="booking-filters" role="group" aria-label="Filter calls">
+                        <button type="button" class="active" data-status="">All</button>
+                        <button type="button" data-status="pending">To approve</button>
+                        <button type="button" data-status="approved">Approved</button>
+                        <button type="button" data-status="completed">Done</button>
+                        <button type="button" data-status="declined">Declined</button>
                     </div>
                 </div>
-                <div id="clients-list" class="items-list"></div>
-            </div>
+                <div class="panel"><div id="bookings-list" class="rows"></div></div>
+                <div id="bookings-pagination" class="pager"></div>
+            </section>
 
-            <p class="care-help">Reply deadlines: Growth &amp; Local SEO Plus next business day · Essentials, Maintain Only &amp; no plan 2 business days · Urgent / site down 4 business hours on any plan (Local SEO Plus: same business day if it arrives before 4pm). Counted Mon–Fri 9–5 PT, skipping full days blocked in Availability.</p>
-        </div>
+            <!-- ── Messages ── -->
+            <section class="view" id="view-messages" hidden>
+                <header class="view-head">
+                    <div>
+                        <h1>Messages</h1>
+                        <p class="view-sub">Sent from the contact forms on the site.</p>
+                    </div>
+                </header>
+                <div class="toolbar">
+                    <div class="seg" id="message-filters" role="group" aria-label="Filter messages">
+                        <button type="button" class="active" data-status="">All</button>
+                        <button type="button" data-status="new">New</button>
+                        <button type="button" data-status="read">Read</button>
+                        <button type="button" data-status="archived">Archived</button>
+                    </div>
+                </div>
+                <div class="panel"><div id="messages-list" class="rows"></div></div>
+                <div id="messages-pagination" class="pager"></div>
+            </section>
+
+            <!-- ── Clients ── -->
+            <section class="view" id="view-clients" hidden>
+                <header class="view-head">
+                    <div>
+                        <h1>Clients</h1>
+                        <p class="view-sub">Care plans, support requests and time used this month.</p>
+                    </div>
+                    <div class="head-actions">
+                        <button type="button" class="btn btn-ghost" id="new-request-btn">Log a request</button>
+                        <button type="button" class="btn btn-primary" id="new-client-btn">Add client</button>
+                    </div>
+                </header>
+
+                <dl class="ledger">
+                    <div><dt>Active clients</dt><dd id="cs-active">—</dd></div>
+                    <div><dt>Monthly recurring</dt><dd id="cs-mrr">—</dd></div>
+                    <div><dt>Awaiting reply</dt><dd id="cs-open">—</dd></div>
+                    <div><dt>Overdue</dt><dd id="cs-overdue">—</dd></div>
+                    <div><dt>On time, 30 days</dt><dd id="cs-ontime">—</dd></div>
+                </dl>
+
+                <div class="panel">
+                    <div class="panel-head"><h2>Waiting on a reply</h2></div>
+                    <div id="queue-list" class="rows"></div>
+                </div>
+
+                <div class="panel">
+                    <div class="panel-head">
+                        <h2>Clients</h2>
+                        <div class="seg seg-sm" id="client-filters" role="group" aria-label="Filter clients">
+                            <button type="button" class="active" data-status="active">Active</button>
+                            <button type="button" data-status="all">All</button>
+                        </div>
+                    </div>
+                    <div id="clients-list" class="rows"></div>
+                </div>
+
+                <p class="footnote">Reply deadlines: Growth and Local SEO Plus get a reply by the next business day. Essentials, Maintain Only and clients without a plan get one within 2 business days. Urgent requests (site down) get one within 4 business hours on any plan, or the same business day on Local SEO Plus if they arrive before 4pm. Business hours are Mon–Fri, 9–5 Pacific, skipping full days you block in Availability.</p>
+            </section>
+
+            <!-- ── Availability ── -->
+            <section class="view" id="view-availability" hidden>
+                <header class="view-head">
+                    <div>
+                        <h1>Availability</h1>
+                        <p class="view-sub">Calls can be booked Monday to Friday, 9:00 AM to 5:00 PM Pacific, in 30-minute slots. Block time here when you're away.</p>
+                    </div>
+                </header>
+
+                <div class="split">
+                    <div class="panel panel-pad">
+                        <h2>Block time</h2>
+                        <form id="override-form" class="stack">
+                            <div class="field">
+                                <label for="override-date">Date</label>
+                                <input type="date" id="override-date" name="date" required>
+                            </div>
+                            <fieldset class="field">
+                                <legend>How much</legend>
+                                <div class="seg seg-full" id="override-type" role="radiogroup">
+                                    <label><input type="radio" name="type" value="full-day" checked><span>Whole day</span></label>
+                                    <label><input type="radio" name="type" value="time-range"><span>Part of the day</span></label>
+                                </div>
+                            </fieldset>
+                            <div class="pair" id="override-times" hidden>
+                                <div class="field">
+                                    <label for="override-start">From</label>
+                                    <input type="time" id="override-start" name="start_time" value="09:00">
+                                </div>
+                                <div class="field">
+                                    <label for="override-end">Until</label>
+                                    <input type="time" id="override-end" name="end_time" value="17:00">
+                                </div>
+                            </div>
+                            <div class="field">
+                                <label for="override-reason">Note <span class="opt">optional</span></label>
+                                <input type="text" id="override-reason" name="reason" placeholder="Holiday, appointment">
+                            </div>
+                            <button type="submit" class="btn btn-primary">Block time</button>
+                        </form>
+                    </div>
+
+                    <div class="panel">
+                        <div class="panel-head"><h2>Blocked</h2></div>
+                        <div id="overrides-list" class="rows"></div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ── Bit Party waitlist ── -->
+            <section class="view theme-bp" id="view-waitlist" hidden>
+                <header class="view-head">
+                    <div>
+                        <h1>Bit Party waitlist</h1>
+                        <p class="view-sub">People who signed up at bitglow.tech/bit-party to hear when the first batch is ready.</p>
+                    </div>
+                    <div class="head-actions">
+                        <button type="button" class="btn btn-ghost" id="waitlist-csv-btn">Download CSV</button>
+                    </div>
+                </header>
+                <div class="toolbar">
+                    <div class="seg" id="waitlist-filters" role="group" aria-label="Filter signups">
+                        <button type="button" class="active" data-interest="">All</button>
+                        <button type="button" data-interest="kit">Kit</button>
+                        <button type="button" data-interest="ready">Ready to play</button>
+                        <button type="button" data-interest="either">Not sure</button>
+                    </div>
+                </div>
+                <div class="panel"><div id="waitlist-list" class="rows"></div></div>
+                <div id="waitlist-pagination" class="pager"></div>
+            </section>
+        </main>
     </div>
 
-    <!-- Client dialog -->
-    <dialog id="client-dialog" class="admin-dialog">
+    <!-- ================================================================ Dialogs -->
+    <dialog id="client-dialog" class="dialog">
         <form id="client-form" method="dialog">
-            <h3 class="dialog-title" id="client-dialog-title">Add client</h3>
+            <h2 id="client-dialog-title">Add client</h2>
             <input type="hidden" name="id">
-            <div class="override-row">
-                <div class="form-group"><label>Contact name *</label><input name="name" required placeholder="Jane Smith"></div>
-                <div class="form-group"><label>Business</label><input name="business" placeholder="Kelly &amp; Sons Roofing"></div>
+            <div class="pair">
+                <div class="field"><label for="cf-name">Contact name</label><input id="cf-name" name="name" required placeholder="Jane Smith"></div>
+                <div class="field"><label for="cf-business">Business <span class="opt">optional</span></label><input id="cf-business" name="business" placeholder="Kelly &amp; Sons Roofing"></div>
             </div>
-            <div class="override-row">
-                <div class="form-group"><label>Email</label><input name="email" type="email" placeholder="jane@business.com"></div>
-                <div class="form-group"><label>Phone</label><input name="phone" type="tel"></div>
+            <div class="pair">
+                <div class="field"><label for="cf-email">Email</label><input id="cf-email" name="email" type="email" placeholder="jane@business.com"></div>
+                <div class="field"><label for="cf-phone">Phone</label><input id="cf-phone" name="phone" type="tel"></div>
             </div>
-            <div class="form-group"><label>Website</label><input name="website" placeholder="https://"></div>
-            <div class="override-row">
-                <div class="form-group"><label>Care plan</label><select name="plan" id="client-plan-select"></select></div>
-                <div class="form-group"><label>Billing</label>
-                    <select name="billing"><option value="monthly">Monthly</option><option value="annual">Annual (2 months free)</option></select>
+            <div class="field"><label for="cf-website">Website</label><input id="cf-website" name="website" placeholder="https://"></div>
+            <div class="pair">
+                <div class="field"><label for="client-plan-select">Care plan</label><select name="plan" id="client-plan-select"></select></div>
+                <div class="field"><label for="cf-billing">Billing</label>
+                    <select id="cf-billing" name="billing"><option value="monthly">Monthly</option><option value="annual">Yearly (2 months free)</option></select>
                 </div>
             </div>
-            <div class="override-row">
-                <div class="form-group"><label>Plan start date</label><input name="plan_start" type="date"></div>
-                <div class="form-group"><label>Status</label>
-                    <select name="status"><option value="active">Active</option><option value="paused">Paused</option><option value="cancelled">Cancelled</option></select>
+            <div class="pair">
+                <div class="field"><label for="cf-start">Plan started</label><input id="cf-start" name="plan_start" type="date"></div>
+                <div class="field"><label for="cf-status">Status</label>
+                    <select id="cf-status" name="status"><option value="active">Active</option><option value="paused">Paused</option><option value="cancelled">Cancelled</option></select>
                 </div>
             </div>
-            <div class="form-group"><label>Notes</label><textarea name="notes" rows="3" placeholder="Hosting, logins location, quirks…"></textarea></div>
-            <div class="dialog-error" hidden></div>
+            <div class="field"><label for="cf-notes">Notes</label><textarea id="cf-notes" name="notes" rows="3" placeholder="Hosting, where the logins are, quirks"></textarea></div>
+            <p class="dialog-error" role="alert" hidden></p>
             <div class="dialog-actions">
-                <button type="button" class="btn-action" data-close>Cancel</button>
-                <button type="submit" class="btn-primary btn-sm">Save client</button>
+                <button type="button" class="btn btn-ghost" data-close>Cancel</button>
+                <button type="submit" class="btn btn-primary">Save client</button>
             </div>
         </form>
     </dialog>
 
-    <!-- Request dialog -->
-    <dialog id="request-dialog" class="admin-dialog">
+    <dialog id="request-dialog" class="dialog">
         <form id="request-form" method="dialog">
-            <h3 class="dialog-title">Log a request</h3>
-            <div class="form-group"><label>Client *</label><select name="client_id" required></select></div>
-            <div class="form-group"><label>What do they need? *</label><input name="summary" required placeholder="Update holiday hours on homepage"></div>
-            <div class="form-group"><label>Received</label><input name="received_at" type="datetime-local"></div>
-            <label class="check-row"><input type="checkbox" name="urgent"> Urgent / site down (4 business hours)</label>
-            <div class="dialog-error" hidden></div>
+            <h2>Log a request</h2>
+            <div class="field"><label for="rf-client">Client</label><select id="rf-client" name="client_id" required></select></div>
+            <div class="field"><label for="rf-summary">What do they need?</label><input id="rf-summary" name="summary" required placeholder="Update holiday hours on the homepage"></div>
+            <div class="field"><label for="rf-received">Received</label><input id="rf-received" name="received_at" type="datetime-local"></div>
+            <label class="check"><input type="checkbox" name="urgent"> Urgent: the site is down or broken</label>
+            <p class="dialog-error" role="alert" hidden></p>
             <div class="dialog-actions">
-                <button type="button" class="btn-action" data-close>Cancel</button>
-                <button type="submit" class="btn-primary btn-sm">Add to queue</button>
+                <button type="button" class="btn btn-ghost" data-close>Cancel</button>
+                <button type="submit" class="btn btn-primary">Log request</button>
             </div>
         </form>
     </dialog>
 
-    <!-- Time dialog -->
-    <dialog id="time-dialog" class="admin-dialog">
+    <dialog id="time-dialog" class="dialog">
         <form id="time-form" method="dialog">
-            <h3 class="dialog-title">Log time</h3>
-            <input type="hidden" name="client_id">
+            <h2>Log time</h2>
             <p class="dialog-sub" id="time-dialog-client"></p>
-            <div class="override-row">
-                <div class="form-group"><label>Date</label><input name="date" type="date" required></div>
-                <div class="form-group"><label>Minutes *</label><input name="minutes" type="number" min="1" max="1440" step="5" required placeholder="30"></div>
+            <input type="hidden" name="client_id">
+            <div class="pair">
+                <div class="field"><label for="tf-date">Date</label><input id="tf-date" name="date" type="date" required></div>
+                <div class="field"><label for="tf-mins">Minutes</label><input id="tf-mins" name="minutes" type="number" min="1" max="1440" step="5" required placeholder="30"></div>
             </div>
-            <div class="quick-mins">
-                <button type="button" class="btn-action" data-mins="15">15m</button>
-                <button type="button" class="btn-action" data-mins="30">30m</button>
-                <button type="button" class="btn-action" data-mins="60">1h</button>
-                <button type="button" class="btn-action" data-mins="90">1.5h</button>
+            <div class="chips" aria-label="Quick amounts">
+                <button type="button" data-mins="15">15 min</button>
+                <button type="button" data-mins="30">30 min</button>
+                <button type="button" data-mins="60">1 hr</button>
+                <button type="button" data-mins="90">1.5 hr</button>
             </div>
-            <div class="form-group"><label>What did you do?</label><input name="note" placeholder="Swapped hero photo, updated menu PDF"></div>
-            <div class="dialog-error" hidden></div>
+            <div class="field"><label for="tf-note">What did you do?</label><input id="tf-note" name="note" placeholder="Swapped the hero photo, updated the menu PDF"></div>
+            <p class="dialog-error" role="alert" hidden></p>
             <div class="dialog-actions">
-                <button type="button" class="btn-action" data-close>Cancel</button>
-                <button type="submit" class="btn-primary btn-sm">Log time</button>
+                <button type="button" class="btn btn-ghost" data-close>Cancel</button>
+                <button type="submit" class="btn btn-primary">Log time</button>
             </div>
         </form>
     </dialog>
 
-    <script src="admin.js?v=20261207"></script>
+    <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+    <script src="/admin.js?v=20261208"></script>
 </body>
 </html>
