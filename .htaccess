@@ -39,6 +39,13 @@ ErrorDocument 404 /404.html
     Header set Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; form-action 'self'; frame-ancestors 'self'; base-uri 'self'; object-src 'none'"
 </IfModule>
 
+# Point agents at the plain-text site summary (RFC 8288 Link header)
+<IfModule mod_headers.c>
+    <FilesMatch "^index\.html$">
+        Header append Link "</llms.txt>; rel=\"describedby\"; type=\"text/markdown\""
+    </FilesMatch>
+</IfModule>
+
 # Cache static assets
 <IfModule mod_expires.c>
     ExpiresActive On
