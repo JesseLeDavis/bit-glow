@@ -9,6 +9,10 @@ api/data/*.db
 api/data/*.db-wal
 api/data/*.db-shm
 
+# Bit Party releases: published from the admin panel on the server, never committed
+bit-party/update/manifest.json
+bit-party/update/firmware/
+
 # PHP config (contains password hash + JWT secret on server)
 api/config.php
 

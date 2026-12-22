@@ -22,6 +22,10 @@ RedirectMatch 403 ^/docs/
     Deny from all
 </FilesMatch>
 
+# Bit Party firmware, written by the admin panel: only the four .bin files of a release are ever served, so nothing
+# else that lands in there can run. RedirectMatch, because bit-party/update/.htaccess replaces this file's rewrite rules.
+RedirectMatch 403 ^/bit-party/update/firmware(?!/[0-9]+\.[0-9]+\.[0-9]+/(bootloader|partitions|boot_app0|bit_party)\.bin$)
+
 # Custom 404 page
 ErrorDocument 404 /404.html
 

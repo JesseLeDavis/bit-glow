@@ -9,7 +9,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
     <link rel="icon" type="image/svg+xml" href="/assets/logo.svg">
-    <link rel="stylesheet" href="/admin.css?v=20261208">
+    <link rel="stylesheet" href="/admin.css?v=20261217">
 </head>
 <body>
 
@@ -43,6 +43,7 @@
                 <a href="#messages" data-view="messages">Messages <span class="count" id="count-messages" hidden></span></a>
                 <a href="#clients" data-view="clients">Clients <span class="count" id="count-clients" hidden></span></a>
                 <a href="#availability" data-view="availability">Availability</a>
+                <a href="#bitparty" data-view="bitparty" class="nav-bp">Bit Party</a>
                 <a href="#waitlist" data-view="waitlist" class="nav-bp">Bit Party waitlist <span class="count" id="count-waitlist" hidden></span></a>
             </nav>
             <div class="side-foot">
@@ -211,6 +212,52 @@
                 </div>
             </section>
 
+            <!-- ── Bit Party releases ── -->
+            <section class="view theme-bp" id="view-bitparty" hidden>
+                <header class="view-head">
+                    <div>
+                        <h1>Bit Party</h1>
+                        <p class="view-sub">Publish firmware to bitglow.tech/bit-party/update, where hubs check for new versions.</p>
+                    </div>
+                    <div class="head-actions">
+                        <a class="btn btn-ghost" href="/bit-party/update/" target="_blank" rel="noopener">Open update page</a>
+                    </div>
+                </header>
+
+                <div class="panel panel-pad">
+                    <h2>New release</h2>
+                    <div class="field">
+                        <label for="release-zip">bitparty_update_site.zip <span class="opt">from dist/ in the Bit Party repo, up to 8 MB</span></label>
+                        <input type="file" id="release-zip" accept=".zip,application/zip">
+                    </div>
+                    <p class="release-msg" id="release-msg" role="status" hidden></p>
+
+                    <form id="release-preview" class="stack" hidden>
+                        <dl class="ledger">
+                            <div><dt>Version</dt><dd id="rp-version"></dd></div>
+                            <div><dt>Released</dt><dd id="rp-released"></dd></div>
+                            <div><dt>Live now</dt><dd id="rp-live"></dd></div>
+                        </dl>
+                        <p class="release-note" id="rp-warning" hidden></p>
+                        <ul class="file-sizes" id="rp-files" aria-label="Files in this release"></ul>
+                        <div class="field">
+                            <label for="rp-notes">Release notes <span class="opt">one per line, plain text</span></label>
+                            <textarea id="rp-notes" rows="5"></textarea>
+                        </div>
+                        <div class="dialog-actions">
+                            <button type="button" class="btn btn-ghost" id="rp-cancel">Cancel</button>
+                            <button type="submit" class="btn btn-primary" id="rp-publish">Publish</button>
+                        </div>
+                    </form>
+                </div>
+
+                <div class="panel">
+                    <div class="panel-head"><h2>Releases</h2></div>
+                    <p class="release-note in-panel" id="releases-warning" role="alert" hidden></p>
+                    <div id="releases-list" class="rows"></div>
+                </div>
+            </section>
+
             <!-- ── Bit Party waitlist ── -->
             <section class="view theme-bp" id="view-waitlist" hidden>
                 <header class="view-head">
@@ -312,6 +359,6 @@
 
     <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-    <script src="/admin.js?v=20261208"></script>
+    <script src="/admin.js?v=20261217"></script>
 </body>
 </html>

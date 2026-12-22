@@ -19,12 +19,14 @@
  * GET  ?action=waitlist-csv   (downloads every signup as a CSV file)
  *
  * Client & care plan tracker endpoints: see clients.php
+ * Bit Party firmware release endpoints: see bitparty.php
  */
 
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/auth.php';
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/clients.php';
+require_once __DIR__ . '/bitparty.php';
 
 header('Content-Type: application/json');
 // No CORS headers: the site and admin panel call this endpoint same-origin.
@@ -68,6 +70,11 @@ switch ($action) {
     case 'delete-request': handleDeleteRequest(); break;
     case 'log-time':       handleLogTime(); break;
     case 'delete-time':    handleDeleteTime(); break;
+    case 'bp-releases':       handleBpReleases(); break;
+    case 'bp-preview':        handleBpPreview(); break;
+    case 'bp-publish':        handleBpPublish(); break;
+    case 'bp-make-live':      handleBpMakeLive(); break;
+    case 'bp-delete-release': handleBpDeleteRelease(); break;
     default:
         http_response_code(400);
         echo json_encode(['success' => false, 'error' => 'Invalid action']);

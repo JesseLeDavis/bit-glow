@@ -1,6 +1,6 @@
 /* BitGlow Admin
    Same tokens and type as the public site (styles.css). Mono is for times, money and counts only.
-   The Bit Party waitlist view borrows Bit Party's violet, like its panel on the homepage. */
+   The Bit Party views borrow Bit Party's violet, like its panel on the homepage. */
 
 :root {
     --bg: #0d1117;
@@ -253,7 +253,7 @@ button { cursor: pointer; background: none; border: none; }
 }
 .pill::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .pill-pending, .pill-new, .pill-open { background: var(--amber-soft); color: var(--amber); }
-.pill-approved, .pill-resolved, .pill-active { background: var(--green-soft); color: var(--green); }
+.pill-approved, .pill-resolved, .pill-active, .pill-live { background: var(--green-soft); color: var(--green); }
 .pill-completed, .pill-read, .pill-replied { background: var(--blue-soft); color: var(--blue); }
 .pill-declined, .pill-overdue { background: var(--red-soft); color: var(--red); }
 .pill-archived, .pill-cancelled, .pill-paused { background: var(--surface-2); color: var(--text-3); }
@@ -368,7 +368,7 @@ input[type="date"], input[type="time"], input[type="datetime-local"] { color-sch
 @keyframes toast-in { from { opacity: 0; transform: translate(-50%, 8px); } }
 
 /* ============================================================================
-   Bit Party view: its own violet
+   Bit Party views: their own violet
    ============================================================================ */
 
 .theme-bp { --accent: var(--bp); --accent-fill: var(--bp-fill); --accent-fill-hover: #5b4bec; --accent-soft: var(--bp-soft); }
@@ -376,6 +376,16 @@ input[type="date"], input[type="time"], input[type="datetime-local"] { color-sch
     content: ''; display: inline-block; width: 10px; height: 10px; margin-left: 12px; vertical-align: middle;
     background: var(--bp); box-shadow: 14px -6px 0 #3dd9eb, 26px 2px 0 #ffcb00; /* confetti, as on the Party Pad logo */
 }
+
+.release-msg { margin-top: 12px; font-size: 0.9rem; color: var(--text-3); }
+.release-msg.error { color: var(--red); }
+#release-preview { margin-top: 20px; }
+#release-preview .ledger { margin-bottom: 0; background: var(--bg); }
+.release-note { padding: 10px 14px; border-radius: 8px; background: var(--amber-soft); color: var(--amber); font-size: 0.88rem; }
+.release-note.in-panel { border-radius: 0; padding: 12px 20px; }
+.file-sizes { list-style: none; display: flex; flex-wrap: wrap; gap: 4px 20px; font-family: var(--mono); font-size: 0.82rem; color: var(--text-2); }
+.file-sizes b { font-weight: 500; color: var(--text-3); }
+.release-lines { margin: 6px 0 0 18px; font-size: 0.88rem; color: var(--text-2); overflow-wrap: anywhere; }
 
 /* ============================================================================
    Responsive

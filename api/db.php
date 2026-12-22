@@ -70,6 +70,15 @@ function getDB() {
             updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
         );
 
+        CREATE TABLE IF NOT EXISTS bitparty_releases (
+            version TEXT PRIMARY KEY,
+            notes TEXT NOT NULL DEFAULT '[]',
+            released TEXT NOT NULL,
+            files_sha256 TEXT NOT NULL,
+            published_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+            is_live INTEGER NOT NULL DEFAULT 0
+        );
+
         CREATE INDEX IF NOT EXISTS idx_bookings_date ON bookings(date);
         CREATE INDEX IF NOT EXISTS idx_bookings_status ON bookings(status);
         CREATE INDEX IF NOT EXISTS idx_contacts_status ON contacts(status);

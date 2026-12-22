@@ -74,7 +74,8 @@ const setToken = (t) => localStorage.setItem(TOKEN_KEY, t);
 const clearToken = () => localStorage.removeItem(TOKEN_KEY);
 
 async function apiFetch(action, opts = {}) {
-    const headers = { 'Content-Type': 'application/json', ...(opts.headers || {}) };
+    // The browser sets its own Content-Type (with the boundary) for a file upload
+    const headers = { ...(opts.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }), ...(opts.headers || {}) };
     const token = getToken();
     if (token) headers['Authorization'] = `Bearer ${token}`;
     const resp = await fetch(`${API_BASE}?action=${action}`, { ...opts, headers });
@@ -154,7 +155,7 @@ $('logout-btn').addEventListener('click', () => {
     showLogin();
 });
 
-const VIEWS = ['today', 'bookings', 'messages', 'clients', 'availability', 'waitlist'];
+const VIEWS = ['today', 'bookings', 'messages', 'clients', 'availability', 'bitparty', 'waitlist'];
 let currentView = 'today';
 
 function route() {
@@ -175,7 +176,7 @@ window.addEventListener('hashchange', () => { if (!$('dashboard-view').hidden) {
 
 function loadView(v) {
     ({ today: loadToday, bookings: loadBookings, messages: loadMessages, clients: loadClientsTab,
-       availability: loadAvailability, waitlist: loadWaitlist })[v]();
+       availability: loadAvailability, bitparty: loadReleases, waitlist: loadWaitlist })[v]();
 }
 
 function setCount(id, n, cls = '') {
@@ -496,6 +497,134 @@ $('waitlist-csv-btn').addEventListener('click', async (e) => {
         btn.disabled = false;
     }
 });
+
+// ============================================================================
+// Bit Party releases
+// ============================================================================
+
+const fmtBytes = (n) => n < 1024 * 1024 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1024 / 1024).toFixed(2)} MB`;
+const stampTime = (s) => new Date(String(s).replace(' ', 'T')).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+
+const releaseZip = $('release-zip');
+const releaseForm = $('release-preview');
+let releasePreview = null;   // what the server said about the chosen zip, plus the file itself
+let previewRun = 0;          // so a slow answer about an earlier file can't replace a newer one
+
+function releaseMsg(text, isError = false) {
+    $('release-msg').textContent = text;
+    $('release-msg').hidden = !text;
+    $('release-msg').classList.toggle('error', isError);
+}
+
+function resetRelease() {
+    previewRun++;
+    releasePreview = null;
+    releaseZip.value = '';
+    releaseForm.hidden = true;
+    releaseMsg('');
+}
+
+async function sendRelease(action, fields) {
+    const body = new FormData();
+    Object.entries(fields).forEach(([k, v]) => body.append(k, v));
+    let res;
+    try {
+        res = await apiFetch(action, { method: 'POST', body });
+    } catch (err) {
+        // Not JSON, or no answer: the host turned it away before PHP, or the zip changed on disk since it was picked
+        if (err instanceof SyntaxError || err instanceof TypeError) throw new Error('The upload didn\'t go through. Choose the zip again and retry.');
+        throw err;
+    }
+    if (!res.success) throw new Error(res.error || 'That didn\'t work. Try again.');
+    return res;
+}
+
+releaseZip.addEventListener('change', async () => {
+    const file = releaseZip.files[0];
+    const run = ++previewRun;
+    releasePreview = null;
+    releaseForm.hidden = true;
+    if (!file) { releaseMsg(''); return; }
+    if (file.size > 8 * 1024 * 1024) { releaseMsg('The zip is too big. The limit is 8 MB.', true); return; }
+    releaseMsg('Checking the zip…');
+    try {
+        const p = await sendRelease('bp-preview', { zip: file });
+        if (run !== previewRun) return;
+        releasePreview = { ...p, file };
+        $('rp-version').textContent = p.version;
+        $('rp-released').textContent = shortDate(p.released);
+        $('rp-live').textContent = p.live_version || 'Nothing yet';
+        $('rp-files').innerHTML = Object.entries(p.files).map(([name, size]) => `<li><b>${esc(name)}</b> ${fmtBytes(size)}</li>`).join('');
+        $('rp-notes').value = p.notes.join('\n');
+        const warnings = [];
+        if (p.already_published) warnings.push(`${p.version} is already published with this exact firmware. Publishing again updates its notes and makes it live.`);
+        if (p.older_than_live) warnings.push(`This is older than ${p.live_version}, which is live now.`);
+        $('rp-warning').textContent = warnings.join(' ');
+        $('rp-warning').hidden = !warnings.length;
+        $('rp-publish').textContent = `Publish ${p.version}`;
+        releaseMsg('');
+        releaseForm.hidden = false;
+    } catch (err) {
+        if (run !== previewRun) return;
+        releaseZip.value = '';   // so picking the same file again, once fixed, counts as a change
+        releaseMsg(err.message, true);
+    }
+});
+
+$('rp-cancel').addEventListener('click', resetRelease);
+
+releaseForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const p = releasePreview;
+    if (!p || !confirm(`Publish Bit Party ${p.version}?\n\nThis goes live to every hub that checks for updates.`)) return;
+    const controls = [$('rp-publish'), $('rp-cancel'), releaseZip];
+    controls.forEach(c => { c.disabled = true; });
+    releaseMsg('Publishing…');
+    try {
+        await sendRelease('bp-publish', { zip: p.file, sha256: p.sha256, notes: $('rp-notes').value });
+        resetRelease();
+        toast(`Bit Party ${p.version} is live`);
+    } catch (err) {
+        releaseMsg(err.message, true);
+    } finally {
+        controls.forEach(c => { c.disabled = false; });
+    }
+    loadReleases();
+});
+
+async function loadReleases() {
+    const list = $('releases-list');
+    const warn = $('releases-warning');
+    try {
+        const data = await apiFetch('bp-releases');
+        if (!data.success) throw new Error();
+        const live = data.releases.find(r => r.is_live);
+        // The database and the files should always agree. If something outside the panel changed the files, say so.
+        const mismatch = (live ? live.version : null) !== data.manifest_version;
+        warn.hidden = !mismatch;
+        warn.textContent = !mismatch ? '' : `${data.manifest_version ? `Hubs are being told the latest version is ${data.manifest_version}` : 'manifest.json is missing, so hubs can\'t see any release'}${live ? `, but ${live.version} should be live. Use Restore on ${live.version} to put it back.` : '.'}`;
+        if (!data.releases.length) {
+            list.innerHTML = empty('No releases yet.', 'Choose a zip above to publish the first one.');
+            return;
+        }
+        list.innerHTML = data.releases.map(r => `
+            <div class="row">
+                <div class="row-main">
+                    <div class="row-title">${esc(r.version)}</div>
+                    <div class="row-sub"><span>Published ${stampTime(r.published_at)}</span><span>Released ${shortDate(r.released)}</span>${r.size ? `<span>${fmtBytes(r.size)}</span>` : ''}</div>
+                    ${r.notes.length ? `<ul class="release-lines">${r.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
+                </div>
+                <div class="row-side inline">
+                    ${r.files_ok ? '' : '<span class="pill pill-overdue">Files missing, upload the zip again</span>'}
+                    ${r.is_live ? '<span class="pill pill-live">Live</span>' : `<button class="act quiet" data-act="release-delete" data-version="${esc(r.version)}">Delete</button>`}
+                    ${r.files_ok && (!r.is_live || mismatch) ? `<button class="act" data-act="release-live" data-version="${esc(r.version)}">${r.is_live ? 'Restore' : 'Make live'}</button>` : ''}
+                </div>
+            </div>`).join('');
+    } catch {
+        warn.hidden = true;
+        list.innerHTML = empty('Couldn\'t load releases.', 'Refresh the page to try again.');
+    }
+}
 
 // ============================================================================
 // Availability
@@ -831,6 +960,17 @@ document.addEventListener('click', async (e) => {
         case 'waitlist-delete':
             if (!confirm('Remove this email from the waitlist?')) return;
             return act(() => post('delete-waitlist', { id }), 'Removed from the waitlist');
+
+        case 'release-live': {
+            const version = el.dataset.version;
+            if (!confirm(`Make Bit Party ${version} live?\n\nThis goes live to every hub that checks for updates, and the update page will install ${version}. Hubs already on a newer version won't be offered it, but can be put back to it from the update page.`)) return;
+            return act(() => post('bp-make-live', { version }), `Bit Party ${version} is live`);
+        }
+        case 'release-delete': {
+            const version = el.dataset.version;
+            if (!confirm(`Delete Bit Party ${version}? Its firmware files are removed from the server. This can't be undone.`)) return;
+            return act(() => post('bp-delete-release', { version }), `Deleted ${version}`);
+        }
 
         case 'override-delete':
             return act(() => post('delete-override', { id }), 'Unblocked');
