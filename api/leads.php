@@ -4,13 +4,14 @@
  *
  * Included by admin.php (behind requireAdmin), and by agent.php, which uses the shared functions. Admin endpoints:
  *
- * GET  ?action=leads           &status=open|due|won|closed|all
+ * GET  ?action=leads           &status=open|today|due|won|closed|all   (today: the call list plus due follow-ups)
  * GET  ?action=lead-history    &id=
  * POST ?action=save-lead       {id?, business, contact_name?, email?, phone?, website?, industry?, city?, priority, status, offer?, source?, notes?, follow_up?}
  * POST ?action=delete-lead     {id}
  * POST ?action=save-finding    {lead_id, finding, url?, checked_at?}
  * POST ?action=delete-finding  {id}
- * POST ?action=log-contact     {lead_id, method, outcome, note?, follow_up?}
+ * POST ?action=log-contact     {lead_id, method, outcome, note?, follow_up?}   (follow_up "auto" picks the date)
+ * POST ?action=undo-contact    {id}   (the lead's latest contact, same day only)
  * POST ?action=block-lead      {id}   (asked not to be contacted; permanent)
  * POST ?action=lead-to-client  {id}
  * POST ?action=import-leads    {csv}  (columns as in outreach-tracker.csv, plus "Last Checked" and "Source")
@@ -79,6 +80,7 @@ function leadsMigrate() {
             outcome TEXT NOT NULL,
             note TEXT,
             date TEXT NOT NULL,
+            before TEXT,
             created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
         );
 
@@ -103,6 +105,10 @@ function leadsMigrate() {
         CREATE INDEX IF NOT EXISTS idx_findings_lead ON lead_findings(lead_id);
         CREATE INDEX IF NOT EXISTS idx_lead_activity_lead ON lead_activity(lead_id);
     ");
+
+    // Migration: how the lead looked before each contact, for undo (added after the first version)
+    $cols = array_column(getDB()->query("PRAGMA table_info(lead_activity)")->fetchAll(), 'name');
+    if (!in_array('before', $cols, true)) getDB()->exec("ALTER TABLE lead_activity ADD COLUMN before TEXT");
 }
 
 // ============================================================================
@@ -206,17 +212,22 @@ function addFinding($leadId, $finding, $url, $checkedAt) {
 // Leads
 // ============================================================================
 
+/** Who to contact today: the agent's picks and due follow-ups. An email waiting to be checked covers its lead. */
+const LEADS_TODAY = "leads.status IN ('new', 'contacted', 'talking') AND (call_rank IS NOT NULL OR follow_up <= :today)
+    AND NOT EXISTS (SELECT 1 FROM lead_drafts d WHERE d.lead_id = leads.id AND d.status = 'waiting')";
+
 function leadSummary() {
     $open = "status IN ('new', 'contacted', 'talking')";
     $stmt = getDB()->prepare("
         SELECT COALESCE(SUM(status = 'new'), 0) AS to_contact,
-               COALESCE(SUM(status IN ('new', 'contacted', 'talking') AND follow_up <= ?), 0) AS due,
+               COALESCE(SUM(status IN ('new', 'contacted', 'talking') AND follow_up <= :today), 0) AS due,
                COALESCE(SUM(status = 'talking'), 0) AS talking,
                COALESCE(SUM(status = 'won'), 0) AS won,
-               COALESCE(SUM($open AND call_rank IS NOT NULL), 0) AS calls,
+               COALESCE(SUM(" . LEADS_TODAY . "), 0) AS today,
+               (SELECT COUNT(*) FROM lead_activity WHERE date = :today) AS logged_today,
                (SELECT COUNT(*) FROM lead_drafts d JOIN leads l ON l.id = d.lead_id WHERE d.status = 'waiting' AND l.$open) AS drafts
         FROM leads");
-    $stmt->execute([date('Y-m-d')]);
+    $stmt->execute([':today' => date('Y-m-d')]);
     return array_map('intval', $stmt->fetch());
 }
 
@@ -225,7 +236,7 @@ function handleLeads() {
     $open = "status IN ('new', 'contacted', 'talking')";
     $where = [
         'open'   => $open,
-        'calls'  => "$open AND call_rank IS NOT NULL",
+        'today'  => LEADS_TODAY,
         'due'    => "$open AND follow_up <= :today",
         'won'    => "status = 'won'",
         'closed' => "status IN ('passed', 'blocked')",
@@ -237,7 +248,7 @@ function handleLeads() {
     // (so an imported list keeps its own ranking)
     $stmt = $db->prepare("
         SELECT * FROM leads WHERE $where
-        ORDER BY " . (($_GET['status'] ?? '') === 'calls' ? 'call_rank, ' : '') . "($open AND follow_up IS NOT NULL AND follow_up <= :today) DESC,
+        ORDER BY " . (($_GET['status'] ?? '') === 'today' ? 'call_rank IS NULL, call_rank, ' : '') . "($open AND follow_up IS NOT NULL AND follow_up <= :today) DESC,
                  status = 'talking' DESC,
                  CASE priority WHEN 'high' THEN 0 WHEN 'medium' THEN 1 ELSE 2 END,
                  id");
@@ -246,7 +257,13 @@ function handleLeads() {
 
     $findings = [];
     foreach ($db->query("SELECT * FROM lead_findings ORDER BY id")->fetchAll() as $r) $findings[$r['lead_id']][] = $r;
-    foreach ($leads as &$l) $l['findings'] = $findings[$l['id']] ?? [];
+    $contacts = [];
+    foreach ($db->query("SELECT lead_id, method, outcome, note, date FROM lead_activity ORDER BY id")->fetchAll() as $r) $contacts[$r['lead_id']][] = $r;
+    foreach ($leads as &$l) {
+        $l['findings'] = $findings[$l['id']] ?? [];
+        $l['contact_count'] = count($contacts[$l['id']] ?? []);
+        $l['last_contact'] = $l['contact_count'] ? end($contacts[$l['id']]) : null;
+    }
     unset($l);
 
     echo json_encode([
@@ -327,7 +344,8 @@ function handleDeleteFinding() {
 // Contact log
 // ============================================================================
 
-function recordContact(array $lead, $method, $outcome, $note, $followUp) {
+/** Logs a contact and moves the lead along. Returns the log entry's id. */
+function recordContact(array $lead, $method, $outcome, $note, $followUp, $draftId = null) {
     $db = getDB();
     $status = LEAD_OUTCOMES[$outcome];
     // A missed call doesn't undo a conversation that's already going, or a won client
@@ -336,11 +354,42 @@ function recordContact(array $lead, $method, $outcome, $note, $followUp) {
     if (in_array($status, ['passed', 'blocked', 'won'], true)) $followUp = null;
 
     $db->beginTransaction();
-    $db->prepare("INSERT INTO lead_activity (lead_id, method, outcome, note, date) VALUES (?, ?, ?, ?, ?)")
-       ->execute([$lead['id'], $method, $outcome, $note, date('Y-m-d')]);
+    $db->prepare("INSERT INTO lead_activity (lead_id, method, outcome, note, date, before) VALUES (?, ?, ?, ?, ?, ?)")
+       ->execute([$lead['id'], $method, $outcome, $note, date('Y-m-d'), json_encode([
+           'status' => $lead['status'], 'follow_up' => $lead['follow_up'],
+           'call_rank' => $lead['call_rank'], 'opener' => $lead['opener'], 'draft_id' => $draftId,
+       ])]);
+    $activityId = (int)$db->lastInsertId();
     $db->prepare("UPDATE leads SET status = ?, follow_up = ?, call_rank = NULL, opener = NULL, updated_at = datetime('now', 'localtime') WHERE id = ?")
        ->execute([$status, $followUp, $lead['id']]);
+    if ($draftId) $db->prepare("UPDATE lead_drafts SET status = 'sent' WHERE id = ?")->execute([$draftId]);
     $db->commit();
+    return $activityId;
+}
+
+/** When to try again: the next business day after no answer, three business days after a message, a week after an email. */
+function nextFollowUp($outcome) {
+    $days = ['no_answer' => 1, 'message_left' => 3, 'sent' => 5][$outcome] ?? null;
+    return $days ? endOfNthBusinessDayAfter(new DateTimeImmutable('now'), $days)->format('Y-m-d') : null;
+}
+
+function handleUndoContact() {
+    $db = getDB();
+    $stmt = $db->prepare("SELECT a.*, (SELECT MAX(id) FROM lead_activity WHERE lead_id = a.lead_id) AS latest FROM lead_activity a WHERE a.id = ?");
+    $stmt->execute([(int)(jsonInput()['id'] ?? 0)]);
+    $a = $stmt->fetch();
+    if (!$a) return fail(404, 'That contact isn\'t on file any more');
+    if (!editableLead($a['lead_id'])) return;
+    $before = json_decode((string)$a['before'], true);
+    if (!$before || $a['id'] !== $a['latest'] || $a['date'] !== date('Y-m-d')) return fail(409, 'That can\'t be undone any more. Edit the lead instead.');
+
+    $db->beginTransaction();
+    $db->prepare("UPDATE leads SET status = ?, follow_up = ?, call_rank = ?, opener = ?, updated_at = datetime('now', 'localtime') WHERE id = ?")
+       ->execute([$before['status'], $before['follow_up'], $before['call_rank'], $before['opener'], $a['lead_id']]);
+    if ($before['draft_id']) $db->prepare("UPDATE lead_drafts SET status = 'waiting' WHERE id = ?")->execute([$before['draft_id']]);
+    $db->prepare("DELETE FROM lead_activity WHERE id = ?")->execute([$a['id']]);
+    $db->commit();
+    echo json_encode(['success' => true]);
 }
 
 function handleLogContact() {
@@ -352,9 +401,10 @@ function handleLogContact() {
     $followUp = ($d['follow_up'] ?? '') ?: null;
     if (!in_array($method, LEAD_METHODS, true)) return fail(400, 'Choose how you got in touch');
     if (!is_string($outcome) || !isset(LEAD_OUTCOMES[$outcome])) return fail(400, 'Choose how it went');
+    if ($followUp === 'auto') $followUp = nextFollowUp($outcome);
     if ($followUp !== null && !validDate($followUp)) return fail(400, 'Invalid follow-up date');
-    recordContact($lead, $method, $outcome, trim((string)($d['note'] ?? '')), $followUp);
-    echo json_encode(['success' => true]);
+    $activityId = recordContact($lead, $method, $outcome, trim((string)($d['note'] ?? '')), $followUp);
+    echo json_encode(['success' => true, 'activity_id' => $activityId, 'follow_up' => getLead($lead['id'])['follow_up']]);
 }
 
 function handleBlockLead() {
@@ -377,7 +427,7 @@ function outreachFooter() {
 
 function handleLeadDrafts() {
     $rows = getDB()->query("
-        SELECT d.id, d.lead_id, d.kind, d.subject, d.body, l.business, l.contact_name, l.email
+        SELECT d.id, d.lead_id, d.kind, d.subject, d.body, l.business, l.contact_name, l.email, l.website
         FROM lead_drafts d JOIN leads l ON l.id = d.lead_id
         WHERE d.status = 'waiting' AND l.status IN ('new', 'contacted', 'talking')
         ORDER BY d.kind = 'follow_up' DESC, d.id")->fetchAll();
@@ -414,10 +464,9 @@ function handleSkipDraft() {
 function handleDraftSent() {
     $draft = waitingDraft(jsonInput()['id'] ?? 0);
     if (!$draft) return;
-    recordContact(getLead($draft['lead_id']), 'email', 'sent', $draft['subject'],
-        $draft['kind'] === 'first' ? date('Y-m-d', strtotime('+7 days')) : null);
-    getDB()->prepare("UPDATE lead_drafts SET status = 'sent' WHERE id = ?")->execute([$draft['id']]);
-    echo json_encode(['success' => true]);
+    $activityId = recordContact(getLead($draft['lead_id']), 'email', 'sent', $draft['subject'],
+        $draft['kind'] === 'first' ? nextFollowUp('sent') : null, $draft['id']);
+    echo json_encode(['success' => true, 'activity_id' => $activityId, 'follow_up' => getLead($draft['lead_id'])['follow_up']]);
 }
 
 // ============================================================================

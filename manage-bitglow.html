@@ -7,20 +7,21 @@
     <title>BitGlow Admin</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="icon" type="image/svg+xml" href="/assets/logo.svg">
-    <link rel="stylesheet" href="/admin.css?v=20261222">
+    <link rel="stylesheet" href="/admin.css?v=20261223">
 </head>
 <body>
 
     <!-- ================================================================ Login -->
     <div id="login-view" class="login" hidden>
+        <div class="login-art" id="login-art" aria-hidden="true"></div>
         <form id="login-form" class="login-card">
             <div class="login-brand">
                 <img src="/assets/logo.svg" alt="" width="30" height="30">
                 <span>BitGlow</span>
             </div>
-            <h1>Sign in to the admin panel</h1>
+            <h1>Turn the lights on.</h1>
             <div class="field">
                 <label for="login-password">Password</label>
                 <input type="password" id="login-password" name="password" required autocomplete="current-password" autofocus>
@@ -45,7 +46,7 @@
                 <a href="#clients" data-view="clients">Clients <span class="count" id="count-clients" hidden></span></a>
                 <a href="#availability" data-view="availability">Availability</a>
                 <a href="#bitparty" data-view="bitparty" class="nav-bp">Bit Party</a>
-                <a href="#waitlist" data-view="waitlist" class="nav-bp">Bit Party waitlist <span class="count" id="count-waitlist" hidden></span></a>
+                <a href="#waitlist" data-view="waitlist" class="nav-bp">Waitlist <span class="count" id="count-waitlist" hidden></span></a>
             </nav>
             <div class="side-foot">
                 <a href="/" target="_blank" rel="noopener">Open bitglow.tech</a>
@@ -60,17 +61,11 @@
                 <header class="view-head">
                     <div>
                         <h1 id="today-hello">Today</h1>
-                        <p class="view-sub" id="today-date"></p>
+                        <p class="view-sub" id="today-plan"></p>
+                        <p class="band-facts"><span>Next call <b id="led-next">—</b></span><span>Care plans <b id="led-mrr">—</b> a month</span></p>
                     </div>
+                    <div class="bits" id="bits-today"></div>
                 </header>
-
-                <dl class="ledger" id="today-ledger">
-                    <div><dt>Next call</dt><dd id="led-next">—</dd></div>
-                    <div><dt>Monthly recurring</dt><dd id="led-mrr">—</dd></div>
-                    <div><dt>Care plan clients</dt><dd id="led-clients">—</dd></div>
-                    <div><dt>Replies on time, 30 days</dt><dd id="led-ontime">—</dd></div>
-                    <div class="led-bp"><dt>Waitlist</dt><dd id="led-waitlist">—</dd></div>
-                </dl>
 
                 <div class="panel">
                     <div class="panel-head"><h2>Needs you</h2></div>
@@ -90,6 +85,7 @@
                         <h1>Calls</h1>
                         <p class="view-sub">Call requests from the booking form on the web design pages.</p>
                     </div>
+                    <div class="bits" id="bits-bookings"></div>
                 </header>
                 <div class="toolbar">
                     <div class="seg" id="booking-filters" role="group" aria-label="Filter calls">
@@ -111,6 +107,7 @@
                         <h1>Messages</h1>
                         <p class="view-sub">Sent from the contact forms on the site.</p>
                     </div>
+                    <div class="bits" id="bits-messages"></div>
                 </header>
                 <div class="toolbar">
                     <div class="seg" id="message-filters" role="group" aria-label="Filter messages">
@@ -130,25 +127,19 @@
                     <div>
                         <h1>Leads</h1>
                         <p class="view-sub">Businesses that might need a website, what's wrong with their current one, and who to contact next.</p>
-                    </div>
                     <div class="head-actions">
                         <button type="button" class="btn btn-ghost" id="import-leads-btn">Import CSV</button>
                         <input type="file" id="leads-csv" accept=".csv,text/csv" hidden>
                         <button type="button" class="btn btn-primary" id="new-lead-btn">Add lead</button>
                     </div>
+                    </div>
+                    <div class="bits" id="bits-leads"></div>
                 </header>
-
-                <dl class="ledger">
-                    <div><dt>Not contacted yet</dt><dd id="ls-new">—</dd></div>
-                    <div><dt>Follow-ups due</dt><dd id="ls-due">—</dd></div>
-                    <div><dt>Talking</dt><dd id="ls-talking">—</dd></div>
-                    <div><dt>Became clients</dt><dd id="ls-won">—</dd></div>
-                </dl>
 
                 <p class="agent-run" id="agent-run" hidden></p>
 
                 <div class="panel" id="calls-panel" hidden>
-                    <div class="panel-head"><h2>Call today</h2></div>
+                    <div class="panel-head"><h2>To contact today</h2><span class="opt" id="logged-today"></span></div>
                     <div id="calls-list" class="rows"></div>
                 </div>
 
@@ -168,6 +159,7 @@
                         <button type="button" data-status="closed">Closed</button>
                         <button type="button" data-status="all">All</button>
                     </div>
+                    <input type="search" class="search" id="lead-search" placeholder="Search all leads" aria-label="Search all leads">
                 </div>
                 <div class="panel"><div id="leads-list" class="rows"></div></div>
             </section>
@@ -178,20 +170,14 @@
                     <div>
                         <h1>Clients</h1>
                         <p class="view-sub">Care plans, support requests and time used this month.</p>
-                    </div>
+                        <p class="band-facts"><span>Care plans <b id="cs-mrr">—</b> a month</span><span>Replies on time, 30 days <b id="cs-ontime">—</b></span></p>
                     <div class="head-actions">
                         <button type="button" class="btn btn-ghost" id="new-request-btn">Log a request</button>
                         <button type="button" class="btn btn-primary" id="new-client-btn">Add client</button>
                     </div>
+                    </div>
+                    <div class="bits" id="bits-clients"></div>
                 </header>
-
-                <dl class="ledger">
-                    <div><dt>Active clients</dt><dd id="cs-active">—</dd></div>
-                    <div><dt>Monthly recurring</dt><dd id="cs-mrr">—</dd></div>
-                    <div><dt>Awaiting reply</dt><dd id="cs-open">—</dd></div>
-                    <div><dt>Overdue</dt><dd id="cs-overdue">—</dd></div>
-                    <div><dt>On time, 30 days</dt><dd id="cs-ontime">—</dd></div>
-                </dl>
 
                 <div class="panel">
                     <div class="panel-head"><h2>Waiting on a reply</h2></div>
@@ -219,6 +205,7 @@
                         <h1>Availability</h1>
                         <p class="view-sub">Calls can be booked Monday to Friday, 9:00 AM to 5:00 PM Pacific, in 30-minute slots. Block time here when you're away.</p>
                     </div>
+                    <div class="bits" id="bits-availability"></div>
                 </header>
 
                 <div class="split">
@@ -262,15 +249,16 @@
             </section>
 
             <!-- ── Bit Party releases ── -->
-            <section class="view theme-bp" id="view-bitparty" hidden>
+            <section class="view" id="view-bitparty" hidden>
                 <header class="view-head">
                     <div>
                         <h1>Bit Party</h1>
                         <p class="view-sub">Publish firmware to bitglow.tech/bit-party/update, where hubs check for new versions.</p>
-                    </div>
                     <div class="head-actions">
                         <a class="btn btn-ghost" href="/bit-party/update/" target="_blank" rel="noopener">Open update page</a>
                     </div>
+                    </div>
+                    <div class="bits" id="bits-bitparty"></div>
                 </header>
 
                 <div class="panel panel-pad">
@@ -308,15 +296,16 @@
             </section>
 
             <!-- ── Bit Party waitlist ── -->
-            <section class="view theme-bp" id="view-waitlist" hidden>
+            <section class="view" id="view-waitlist" hidden>
                 <header class="view-head">
                     <div>
                         <h1>Bit Party waitlist</h1>
                         <p class="view-sub">People who signed up at bitglow.tech/bit-party to hear when the first batch is ready.</p>
-                    </div>
                     <div class="head-actions">
                         <button type="button" class="btn btn-ghost" id="waitlist-csv-btn">Download CSV</button>
                     </div>
+                    </div>
+                    <div class="bits" id="bits-waitlist"></div>
                 </header>
                 <div class="toolbar">
                     <div class="seg" id="waitlist-filters" role="group" aria-label="Filter signups">
@@ -437,7 +426,13 @@
             </div>
             <p class="release-note" id="contact-block-note" hidden>This blocks the business for good. It can't be undone.</p>
             <div class="field"><label for="kf-note">Notes</label><textarea id="kf-note" name="note" rows="3"></textarea></div>
-            <div class="field" id="kf-follow-field"><label for="kf-follow">Follow up on <span class="opt">optional</span></label><input id="kf-follow" name="follow_up" type="date"></div>
+            <div class="field" id="kf-follow-field"><label for="kf-follow">Follow up on <span class="opt">optional</span></label><input id="kf-follow" name="follow_up" type="date">
+                <div class="chips" aria-label="Quick dates">
+                    <button type="button" data-follow="1">Tomorrow</button>
+                    <button type="button" data-follow="3">In 3 days</button>
+                    <button type="button" data-follow="7">Next week</button>
+                </div>
+            </div>
             <p class="dialog-error" role="alert" hidden></p>
             <div class="dialog-actions">
                 <button type="button" class="btn btn-ghost" data-close>Cancel</button>
@@ -502,6 +497,6 @@
 
     <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-    <script src="/admin.js?v=20261222"></script>
+    <script src="/admin.js?v=20261223"></script>
 </body>
 </html>

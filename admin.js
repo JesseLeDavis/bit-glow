@@ -56,14 +56,68 @@ function relDue(mins) {
 const empty = (title, text = '') => `<div class="empty">${title ? `<b>${title}</b>` : ''}${text}</div>`;
 
 let toastTimer;
-function toast(msg, isError = false) {
+function toast(msg, isError = false, onUndo = null) {
     const el = $('toast');
     el.textContent = msg;
+    if (onUndo) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.textContent = 'Undo';
+        btn.addEventListener('click', () => { el.hidden = true; onUndo(); }, { once: true });
+        el.appendChild(btn);
+    }
     el.classList.toggle('error', isError);
     el.hidden = false;
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => { el.hidden = true; }, 2600);
+    toastTimer = setTimeout(() => { el.hidden = true; }, onUndo ? 8000 : 2600);
 }
+
+// ============================================================================
+// Bits: the cube from the logo. A dark cube needs Jesse; a lit one is done or doing well.
+// Each tab's header stacks them up from its own numbers.
+// ============================================================================
+
+const BITS_HIGH = 6;
+
+function cube(x, y, lit) {
+    const w = 24, h = 13.86, d = 27.7;   // half-width, half-depth and height of an isometric cube
+    const face = (cls, pts) => `<polygon class="${cls}" points="${pts.map(([a, b]) => `${x + a},${y + b}`).join(' ')}"/>`;
+    return `<g class="cube${lit ? ' lit' : ''}">
+        ${face('c-left', [[-w, 0], [0, h], [0, h + d], [-w, d]])}
+        ${face('c-right', [[w, 0], [0, h], [0, h + d], [w, d]])}
+        ${face('c-top', [[0, -h], [w, 0], [0, h], [-w, 0]])}
+    </g>`;
+}
+
+function stack(n, lit, high) {
+    const height = 27.7 * high + 34;
+    let art = `<polygon class="plinth" points="28,${height - 31} 52,${height - 17} 28,${height - 3} 4,${height - 17}"/>`;
+    for (let i = 0; i < n; i++) art += cube(28, height - 17 - 27.7 * (i + 1), lit);
+    return `<svg viewBox="0 0 56 ${height}" width="56" height="${height}" aria-hidden="true">${art}</svg>`;
+}
+
+/** stacks: [{label, n, lit, text?}]. One cube is one thing until a stack would be too tall. */
+function drawBits(id, stacks, unitName = 'things') {
+    const most = Math.max(1, ...stacks.map(s => s.n));
+    const unit = [1, 2, 5, 10, 25, 50, 100, 250, 500, 1000].find(u => most / u <= BITS_HIGH) || Math.ceil(most / BITS_HIGH);
+    const high = Math.ceil(most / unit);
+    const key = JSON.stringify([stacks, unit]);
+    const el = $(id);
+    if (el.dataset.key === key) return;   // nothing changed, so nothing moves
+    const before = JSON.parse(el.dataset.counts || '{}');
+    el.dataset.key = key;
+    el.dataset.counts = JSON.stringify(Object.fromEntries(stacks.map(s => [s.label, s.n])));
+    el.innerHTML = stacks.map(s => `
+        <div class="bit-col${s.label in before && s.n > before[s.label] ? ' grew' : ''}">
+            ${stack(Math.ceil(s.n / unit), s.lit, high)}
+            <b>${esc(s.text ?? s.n)}</b><span>${esc(s.label)}</span>
+        </div>`).join('') + (unit > 1 ? `<p class="bit-key">One cube is up to ${unit} ${esc(unitName)}</p>` : '');
+}
+
+// The logo, built from 27 cubes with the front one still dark
+const front = [0, 1, 2];
+$('login-art').innerHTML = `<svg viewBox="0 0 156 184">${front.flatMap(k => front.flatMap(i => front.map(j =>
+    cube(78 + (i - j) * 24, 72 + (i + j) * 13.86 - k * 27.7, i + j + k < 6)))).join('')}</svg>`;
 
 // ============================================================================
 // API
@@ -107,6 +161,7 @@ async function act(fn, okMsg) {
 // ============================================================================
 
 function showLogin() {
+    document.body.dataset.view = 'login';
     $('dashboard-view').hidden = true;
     $('login-view').hidden = false;
     $('login-password').focus();
@@ -161,6 +216,7 @@ let currentView = 'today';
 function route() {
     const v = location.hash.slice(1);
     currentView = VIEWS.includes(v) ? v : 'today';
+    document.body.dataset.view = currentView;
     VIEWS.forEach(name => { $(`view-${name}`).hidden = name !== currentView; });
     document.querySelectorAll('.side-nav a').forEach(a => {
         const on = a.dataset.view === currentView;
@@ -175,7 +231,7 @@ function route() {
 window.addEventListener('hashchange', () => { if (!$('dashboard-view').hidden) { route(); window.scrollTo(0, 0); } });
 
 function loadView(v) {
-    ({ today: loadToday, bookings: loadBookings, messages: loadMessages, leads: loadLeads, clients: loadClientsTab,
+    ({ today: loadToday, bookings: loadBookings, messages: loadMessages, leads: () => loadLeads(), clients: loadClientsTab,
        availability: loadAvailability, bitparty: loadReleases, waitlist: loadWaitlist })[v]();
 }
 
@@ -192,14 +248,14 @@ async function refreshCounts() {
             apiFetch('stats'),
             apiFetch('clients&status=active'),
             apiFetch('waitlist&limit=1'),
-            apiFetch('leads&status=due')
+            apiFetch('leads&status=today')
         ]);
         const s = clients.summary;
         setCount('count-bookings', stats.pendingBookings, 'hot');
         setCount('count-messages', stats.unreadContacts, 'hot');
         setCount('count-clients', s.overdue || s.open_requests, s.overdue ? 'alert' : '');
         setCount('count-waitlist', wl.counts.all);
-        const leadWork = leads.summary.due + leads.summary.calls + leads.summary.drafts;
+        const leadWork = leads.summary.today + leads.summary.drafts;
         setCount('count-leads', leadWork, 'hot');
         const needs = stats.pendingBookings + stats.unreadContacts + s.open_requests + leadWork;
         setCount('count-today', needs, s.overdue ? 'alert' : 'hot');
@@ -213,7 +269,6 @@ async function refreshCounts() {
 async function loadToday() {
     const h = new Date().getHours();
     $('today-hello').textContent = h < 12 ? 'Good morning, Jesse' : h < 18 ? 'Good afternoon, Jesse' : 'Good evening, Jesse';
-    $('today-date').textContent = longDate(todayISO());
 
     const needsEl = $('needs-list');
     const upEl = $('upcoming-list');
@@ -226,7 +281,7 @@ async function loadToday() {
             apiFetch('bookings&status=approved&limit=50'),
             apiFetch('contacts&status=new&limit=20'),
             apiFetch('waitlist&limit=1'),
-            apiFetch('leads&status=due')
+            apiFetch('leads&status=today')
         ]);
 
         // Ledger
@@ -234,11 +289,8 @@ async function loadToday() {
             ? `${dayLabel(stats.nextBooking.date)} ${asDate(stats.nextBooking.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}, ${formatTime12(stats.nextBooking.start_time)}`
             : 'None booked';
         $('led-mrr').textContent = money(clients.summary.mrr);
-        $('led-clients').textContent = clients.clients.length;
-        $('led-ontime').textContent = clients.summary.on_time_pct === null ? '—' : `${clients.summary.on_time_pct}%`;
-        $('led-waitlist').textContent = wl.counts.all;
 
-        // Needs you: overdue requests, then call requests, then open requests, then lead follow-ups, then messages
+        // Needs you: overdue requests, then call requests, then open requests, then today's leads, then messages
         const today = todayISO();
         const items = [];
         requests.requests.filter(r => r.state !== 'replied').forEach(r => {
@@ -270,20 +322,9 @@ async function loadToday() {
                     </div>
                 </div>` });
         });
-        leads.leads.forEach(l => {
-            items.push({ rank: 3, sort: l.follow_up, html: `
-                <div class="row k-lead">
-                    <div class="row-main">
-                        <div class="kind">Lead to follow up${l.follow_up < today ? ` · due ${shortDate(l.follow_up)}` : ''}</div>
-                        <div class="row-title">${esc(l.business)}${l.contact_name ? ` <span class="opt">· ${esc(l.contact_name)}</span>` : ''}</div>
-                        <div class="row-sub">${l.phone ? `<a href="${telHref(l.phone)}">${esc(l.phone)}</a>` : ''}${l.email ? `<a href="${mailto(l.email)}">${esc(l.email)}</a>` : ''}</div>
-                    </div>
-                    <div class="row-actions"><a class="act go" href="#leads">Open leads</a></div>
-                </div>` });
-        });
-        const { calls, drafts } = leads.summary;
-        if (calls || drafts) {
-            const parts = [calls && `${calls} call${calls > 1 ? 's' : ''} to make`, drafts && `${drafts} email${drafts > 1 ? 's' : ''} to check`].filter(Boolean);
+        const { today: contacts, drafts } = leads.summary;
+        if (contacts || drafts) {
+            const parts = [contacts && `${contacts} business${contacts > 1 ? 'es' : ''} to contact`, drafts && `${drafts} email${drafts > 1 ? 's' : ''} to check`].filter(Boolean);
             items.push({ rank: 3, sort: '', html: `
                 <div class="row k-lead">
                     <div class="row-main">
@@ -307,9 +348,22 @@ async function loadToday() {
                     </div>
                 </div>` });
         });
+        const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+        const waiting = [
+            { label: 'To contact', n: contacts, say: plural(contacts, 'business to contact', 'businesses to contact') },
+            { label: 'Emails to check', n: drafts, say: plural(drafts, 'email to check', 'emails to check') },
+            { label: 'Calls to approve', n: pending.bookings.filter(b => b.date >= today).length, say: null },
+            { label: 'Client requests', n: requests.requests.filter(r => r.state !== 'replied').length, say: null },
+            { label: 'Messages', n: stats.unreadContacts, say: plural(stats.unreadContacts, 'new message', 'new messages') },
+        ].filter(w => w.n);
+        waiting.forEach(w => { w.say = w.say || (w.label === 'Calls to approve' ? plural(w.n, 'call to approve', 'calls to approve') : plural(w.n, 'client request', 'client requests')); });
+        const said = waiting.map(w => w.say);
+        $('today-plan').textContent = `${longDate(today)}. ${said.length ? `${said.length > 1 ? `${said.slice(0, -1).join(', ')} and ${said.at(-1)}` : said[0]}.` : 'Nothing is waiting on you.'}`;
+        drawBits('bits-today', [...waiting, { label: 'Done today', n: stats.doneToday, lit: true }]);
+
         items.sort((a, b) => a.rank - b.rank || (a.sort < b.sort ? -1 : a.sort > b.sort ? 1 : 0));
         needsEl.innerHTML = items.length ? items.map(i => i.html).join('')
-            : empty('You\'re all caught up.', 'New call requests, client requests, lead follow-ups and messages show up here.');
+            : empty('All lit. You\'re caught up.', 'New call requests, client requests, leads to contact and messages show up here.');
 
         // Coming up: approved calls from today on
         const upcoming = approved.bookings.filter(b => b.date >= today)
@@ -379,6 +433,11 @@ async function loadBookings() {
         const params = new URLSearchParams({ page: bookingPage, limit: 15 });
         if (bookingFilter) params.set('status', bookingFilter);
         const data = await apiFetch(`bookings&${params}`);
+        drawBits('bits-bookings', [
+            { label: 'To approve', n: data.counts.pending },
+            { label: 'Approved', n: data.counts.approved, lit: true },
+            { label: 'Done', n: data.counts.completed, lit: true },
+        ], 'calls');
         if (!data.bookings.length) {
             list.innerHTML = empty(bookingFilter ? 'No calls here.' : 'No calls yet.', bookingFilter ? '' : 'When someone books a call from the web design pages, it shows up here.');
             pagEl.innerHTML = '';
@@ -425,6 +484,11 @@ async function loadMessages() {
         const params = new URLSearchParams({ page: messagePage, limit: 15 });
         if (messageFilter) params.set('status', messageFilter);
         const data = await apiFetch(`contacts&${params}`);
+        drawBits('bits-messages', [
+            { label: 'New', n: data.counts.new },
+            { label: 'Read', n: data.counts.read, lit: true },
+            { label: 'Archived', n: data.counts.archived, lit: true },
+        ], 'messages');
         if (!data.contacts.length) {
             list.innerHTML = empty(messageFilter ? 'No messages here.' : 'No messages yet.');
             pagEl.innerHTML = '';
@@ -468,7 +532,7 @@ const FINDING_STALE_DAYS = 30;   // older than this, look again before mentionin
 let leadFilter = 'open';
 let leadsCache = [];
 
-bindSeg('lead-filters', 'status', (v) => { leadFilter = v; loadLeads(); });
+bindSeg('lead-filters', 'status', (v) => { leadFilter = v; leadSearch = ''; $('lead-search').value = ''; loadLeads(false); });
 
 const isHttp = (u) => /^https?:\/\//i.test(u || '');
 const shortUrl = (u) => u.replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, '');
@@ -484,118 +548,197 @@ function findingLine(f, canEdit) {
     </li>`;
 }
 
+const openLeads = new Set();   // expanded rows, kept open when the list reloads
+const leadById = (id) => leadsCache.find(x => x.id == id) || todayCache.find(x => x.id == id);
+
+function lastContactLine(l) {
+    if (!l.last_contact) return '';
+    const c = l.last_contact;
+    return `${l.contact_count > 1 ? `Contacted ${l.contact_count} times. ` : ''}${shortDate(c.date)}: ${LEAD_OUTCOME_LABELS[c.outcome] || c.outcome}${c.note ? `, "${c.note}"` : ''}`;
+}
+
+const siteLink = (l) => isHttp(l.website) ? `<a href="${esc(l.website)}" target="_blank" rel="noopener noreferrer">${esc(shortUrl(l.website))}</a>` : '';
+
+// One line per lead. The rest opens under it.
 function leadRow(l) {
     const blocked = l.status === 'blocked';
     const open = ['new', 'contacted', 'talking'].includes(l.status);
     const due = open && l.follow_up && l.follow_up <= todayISO();
+    const expanded = openLeads.has(Number(l.id));
+    const more = l.findings.length - 1;
     return `
-    <div class="row lead" data-id="${l.id}">
-        <div class="row-main">
-            <div class="row-title">${esc(l.business)}${l.contact_name ? ` <span class="opt">· ${esc(l.contact_name)}</span>` : ''}</div>
+    <div class="row lead${expanded ? ' is-open' : ''}" data-id="${l.id}">
+        <button type="button" class="lead-head" data-act="lead-toggle" data-id="${l.id}" aria-expanded="${expanded}" aria-controls="lead-more-${l.id}">
+            <span class="row-title">${esc(l.business)}${l.contact_name ? ` <span class="opt">· ${esc(l.contact_name)}</span>` : ''}</span>
+            <span class="lead-line">${blocked ? '' : l.findings.length ? `${esc(l.findings[0].finding)}${more > 0 ? ` <span class="opt">+${more} more</span>` : ''}` : `<span class="opt">${esc([l.industry, l.city].filter(Boolean).join(' · '))}</span>`}</span>
+        </button>
+        <div class="row-side">
+            <span class="pill pill-lead-${esc(l.status)}">${LEAD_STATUS_LABELS[l.status] || esc(l.status)}</span>
+            ${open && l.follow_up ? `<span class="lead-when${due ? ' warn' : ''}">Follow up ${l.follow_up === todayISO() ? 'today' : shortDate(l.follow_up)}</span>`
+                : open ? `<span class="lead-when prio-${esc(l.priority)}">${esc(l.priority[0].toUpperCase() + l.priority.slice(1))} priority</span>` : ''}
+        </div>
+        <div class="lead-more" id="lead-more-${l.id}"${expanded ? '' : ' hidden'}>
+            ${blocked ? '' : `
             <div class="row-sub">
-                ${blocked ? '' : `
                 ${l.phone ? `<a href="${telHref(l.phone)}">${esc(l.phone)}</a>` : ''}
                 ${l.email ? `<a href="${mailto(l.email)}">${esc(l.email)}</a>` : ''}
-                ${isHttp(l.website) ? `<a href="${esc(l.website)}" target="_blank" rel="noopener noreferrer">${esc(shortUrl(l.website))}</a>` : ''}`}
+                ${siteLink(l)}
                 ${l.industry ? `<span>${esc(l.industry)}</span>` : ''}
                 ${l.city ? `<span>${esc(l.city)}</span>` : ''}
+                ${isHttp(l.source) ? `<a href="${esc(l.source)}" target="_blank" rel="noopener noreferrer">Where it was found</a>` : ''}
             </div>
+            ${l.offer ? `<div class="facts"><span>Offer: ${esc(l.offer)}</span></div>` : ''}
+            ${l.findings.length ? `<ul class="findings">${l.findings.map(f => findingLine(f, true)).join('')}</ul>` : ''}
+            ${l.notes ? `<div class="row-body">${esc(l.notes)}</div>` : ''}`}
+            <div class="row-actions row-full">
+                ${blocked ? '' : `
+                <button class="act quiet" data-act="lead-delete" data-id="${l.id}">Delete</button>
+                ${l.status !== 'won' ? `<button class="act quiet" data-act="lead-block" data-id="${l.id}">Do not contact</button>` : ''}
+                <button class="act" data-act="lead-edit" data-id="${l.id}">Edit</button>`}
+                <button class="act" data-act="lead-history" data-id="${l.id}" aria-expanded="false">History</button>
+                ${blocked ? '' : `
+                <button class="act" data-act="lead-finding" data-id="${l.id}">Add problem</button>
+                ${l.client_id ? '' : `<button class="act" data-act="lead-convert" data-id="${l.id}">Make client</button>`}
+                ${l.status !== 'won' ? `<button class="act go" data-act="lead-contact" data-id="${l.id}">Log contact</button>` : ''}`}
+            </div>
+            <div class="history" id="lead-history-${l.id}" hidden></div>
         </div>
-        <div class="row-side"><span class="pill pill-lead-${esc(l.status)}">${LEAD_STATUS_LABELS[l.status] || esc(l.status)}</span></div>
-        ${blocked ? '' : `
-        <div class="facts">
-            ${open ? `<span class="prio prio-${esc(l.priority)}">${esc(l.priority[0].toUpperCase() + l.priority.slice(1))} priority</span>` : ''}
-            ${isHttp(l.source) ? `<a class="link" href="${esc(l.source)}" target="_blank" rel="noopener noreferrer">Source</a>` : ''}
-            ${l.offer ? `<span>Offer: ${esc(l.offer)}</span>` : ''}
-            ${open && l.follow_up ? `<span class="${due ? 'warn' : ''}">Follow up ${l.follow_up === todayISO() ? 'today' : shortDate(l.follow_up)}</span>` : ''}
-        </div>
-        ${l.findings.length ? `<ul class="findings">${l.findings.map(f => findingLine(f, true)).join('')}</ul>` : ''}
-        ${l.notes ? `<div class="row-body">${esc(l.notes)}</div>` : ''}`}
-        <div class="row-actions row-full">
-            ${blocked ? '' : `
-            <button class="act quiet" data-act="lead-delete" data-id="${l.id}">Delete</button>
-            ${l.status !== 'won' ? `<button class="act quiet" data-act="lead-block" data-id="${l.id}">Do not contact</button>` : ''}
-            <button class="act" data-act="lead-edit" data-id="${l.id}">Edit</button>`}
-            <button class="act" data-act="lead-history" data-id="${l.id}" aria-expanded="false">History</button>
-            ${blocked ? '' : `
-            <button class="act" data-act="lead-finding" data-id="${l.id}">Add problem</button>
-            ${l.client_id ? '' : `<button class="act" data-act="lead-convert" data-id="${l.id}">Make client</button>`}
-            ${l.status !== 'won' ? `<button class="act go" data-act="lead-contact" data-id="${l.id}">Log contact</button>` : ''}`}
-        </div>
-        <div class="history" id="lead-history-${l.id}" hidden></div>
     </div>`;
 }
 
+let todayCache = [];
 let draftsCache = [];
+let draftFooter = null;
+const fullEmail = (d) => draftFooter ? `${d.body}\n\n${draftFooter}` : d.body;
 
-function callTodayRow(l) {
+function todayRow(l) {
+    const last = lastContactLine(l);
     return `
-    <div class="row">
+    <div class="row today-lead">
         <div class="row-main">
             <div class="row-title">${esc(l.business)}${l.contact_name ? ` <span class="opt">· ${esc(l.contact_name)}</span>` : ''}</div>
-            <div class="row-sub"><a href="${telHref(l.phone)}">${esc(l.phone)}</a>${isHttp(l.website) ? `<a href="${esc(l.website)}" target="_blank" rel="noopener noreferrer">${esc(shortUrl(l.website))}</a>` : ''}</div>
+            <div class="row-sub">${siteLink(l)}${l.offer ? `<span>Offer: ${esc(l.offer)}</span>` : ''}</div>
         </div>
-        <div class="row-actions"><button class="act go" data-act="lead-contact" data-id="${l.id}">Log contact</button></div>
-        <div class="row-body">${esc(l.opener)}</div>
+        <div class="row-side">
+            ${l.phone ? `<div class="phone"><a href="${telHref(l.phone)}">${esc(l.phone)}</a><button class="act" data-act="copy" data-copy="${esc(l.phone)}" aria-label="Copy ${esc(l.business)}'s phone number">Copy</button></div>`
+                : l.email ? `<a class="act" href="${mailto(l.email)}">Email</a>` : ''}
+        </div>
+        ${last ? `<div class="last-contact">${esc(last)}</div>` : ''}
+        ${l.opener ? `<div class="row-body">${esc(l.opener)}</div>` : ''}
+        ${l.findings.length ? `<ul class="findings">${l.findings.map(f => findingLine(f, false)).join('')}</ul>` : ''}
+        <div class="row-actions row-full">
+            ${l.phone ? `
+            <button class="act" data-act="lead-quick" data-outcome="no_answer" data-id="${l.id}">No answer</button>
+            <button class="act" data-act="lead-quick" data-outcome="message_left" data-id="${l.id}">Left a message</button>
+            <button class="act" data-act="lead-quick" data-outcome="not_interested" data-id="${l.id}">Not interested</button>` : ''}
+            <button class="act go" data-act="lead-contact" data-outcome="interested" data-id="${l.id}">${l.phone ? 'We talked' : 'Log contact'}</button>
+        </div>
     </div>`;
 }
 
-function draftRow(d, footer) {
-    const full = footer ? `${d.body}\n\n${footer}` : d.body;
+function draftRow(d) {
+    const full = fullEmail(d);
     return `
     <div class="row">
         <div class="row-main">
             <div class="kind">${d.kind === 'follow_up' ? 'Follow-up' : 'First email'} to ${esc(d.business)}</div>
             <div class="row-title">${esc(d.subject)}</div>
-            <div class="row-sub"><span>${esc(d.email)}</span></div>
+            <div class="row-sub"><span>${esc(d.email)}</span>${siteLink(d)}</div>
         </div>
         <div class="row-body">${esc(full)}</div>
         <div class="row-actions row-full">
             <button class="act quiet" data-act="draft-skip" data-id="${d.id}">Skip</button>
             <button class="act" data-act="draft-edit" data-id="${d.id}">Edit</button>
-            ${footer ? `<a class="act" href="mailto:${esc(d.email)}?subject=${encodeURIComponent(d.subject)}&amp;body=${encodeURIComponent(full.replace(/\n/g, '\r\n'))}">Open in email</a>
+            ${draftFooter ? `<button class="act" data-act="draft-copy" data-id="${d.id}">Copy message</button>
+            <a class="act" href="mailto:${esc(d.email)}?subject=${encodeURIComponent(d.subject)}&amp;body=${encodeURIComponent(full.replace(/\n/g, '\r\n'))}">Open in email</a>
             <button class="act go" data-act="draft-sent" data-id="${d.id}">I sent it</button>` : ''}
         </div>
     </div>`;
 }
 
-// What the morning agent left: who to call, and emails to check. Each panel hides when it's empty.
+// The day's work: who to contact, and emails to check
 async function loadLeadPlan() {
     try {
-        const [calls, mail] = await Promise.all([apiFetch('leads&status=calls'), apiFetch('lead-drafts')]);
-        calls.leads.forEach(l => { if (!leadsCache.some(x => x.id === l.id)) leadsCache.push(l); });
+        const [day, mail] = await Promise.all([apiFetch('leads&status=today'), apiFetch('lead-drafts')]);
+        const logged = day.summary.logged_today;
+        todayCache = day.leads;
         draftsCache = mail.drafts;
-        $('calls-list').innerHTML = calls.leads.map(callTodayRow).join('');
-        $('calls-panel').hidden = !calls.leads.length;
-        $('drafts-list').innerHTML = mail.drafts.map(d => draftRow(d, mail.footer)).join('');
+        draftFooter = mail.footer;
+        $('calls-list').innerHTML = day.leads.length ? day.leads.map(todayRow).join('')
+            : empty('That\'s everyone for today.', mail.drafts.length ? 'There are still emails to check below.' : '');
+        $('calls-panel').hidden = !day.leads.length && !logged;
+        $('logged-today').textContent = logged ? `${logged} logged today` : '';
+        $('drafts-list').innerHTML = mail.drafts.map(draftRow).join('');
         $('drafts-panel').hidden = !mail.drafts.length;
         $('drafts-note').hidden = !!mail.footer;
-        $('agent-run').hidden = !calls.last_run;
-        $('agent-run').textContent = calls.last_run ? `Agent last ran ${stampTime(calls.last_run.finished_at)}. ${calls.last_run.summary}` : '';
+        $('agent-run').hidden = !day.last_run;
+        $('agent-run').textContent = day.last_run ? `Agent last ran ${stampTime(day.last_run.finished_at)}. ${day.last_run.summary}` : '';
     } catch {
         toast('Couldn\'t load today\'s calls and emails. Refresh to try again.', true);
     }
 }
 
-async function loadLeads() {
-    const list = $('leads-list');
+// Log a contact, say when the follow-up is, and offer Undo
+async function logContact(send, label) {
     try {
-        const data = await apiFetch(`leads&status=${leadFilter}`);
+        const res = await send();
+        if (!res.success) throw new Error(res.error);
+        toast(`${label}. ${res.follow_up ? `Follow up ${longDate(res.follow_up)}.` : 'No follow-up set.'}`, false,
+            () => act(() => post('undo-contact', { id: res.activity_id }), 'Undone'));
+    } catch (err) {
+        toast(err.message || 'That didn\'t save. Try again.', true);
+    }
+    refreshCounts();
+    loadLeads();
+}
+
+async function copyText(text, okMsg) {
+    try {
+        await navigator.clipboard.writeText(text);
+        toast(okMsg);
+    } catch {
+        toast('Couldn\'t copy that. Select the text and copy it instead.', true);
+    }
+}
+
+let leadSearch = '';
+let searchTimer;
+let leadsRun = 0;   // so a slow answer to an earlier search can't replace a newer one
+$('lead-search').addEventListener('input', (e) => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => { leadSearch = e.target.value.trim().toLowerCase(); loadLeads(false); }, 200);
+});
+
+function matchesSearch(l) {
+    const digits = leadSearch.replace(/\D/g, '');
+    const text = [l.business, l.contact_name, l.email, l.website, l.industry, l.city, l.notes, ...l.findings.map(f => f.finding)].join(' ').toLowerCase();
+    return text.includes(leadSearch) || (digits.length >= 3 && !/[a-z]/.test(leadSearch) && String(l.phone || '').replace(/\D/g, '').includes(digits));
+}
+
+async function loadLeads(withPlan = true) {
+    const list = $('leads-list');
+    const run = ++leadsRun;
+    if (withPlan) loadLeadPlan();
+    try {
+        const data = await apiFetch(`leads&status=${leadSearch ? 'all' : leadFilter}`);
+        if (run !== leadsRun) return;
         leadsCache = data.leads;
         const s = data.summary;
-        $('ls-new').textContent = s.to_contact;
-        $('ls-due').textContent = s.due;
-        $('ls-due').classList.toggle('is-alert', s.due > 0);
-        $('ls-talking').textContent = s.talking;
-        $('ls-won').textContent = s.won;
-        list.innerHTML = data.leads.length ? data.leads.map(leadRow).join('')
+        drawBits('bits-leads', [
+            { label: 'Not contacted', n: s.to_contact },
+            { label: 'Follow-ups due', n: s.due },
+            { label: 'Talking', n: s.talking, lit: true },
+            { label: 'Became clients', n: s.won, lit: true },
+        ], 'leads');
+        const shown = leadSearch ? data.leads.filter(matchesSearch) : data.leads;
+        list.innerHTML = shown.length ? shown.map(leadRow).join('')
+            : leadSearch ? empty('No leads match that.')
             : leadFilter === 'open' ? empty('No open leads.', 'Add one, or import your tracker as a CSV.')
             : leadFilter === 'due' ? empty('No follow-ups due.')
             : empty('No leads here.');
     } catch {
-        list.innerHTML = empty('Couldn\'t load leads.', 'Refresh the page to try again.');
+        if (run === leadsRun) list.innerHTML = empty('Couldn\'t load leads.', 'Refresh the page to try again.');
     }
-    loadLeadPlan();
 }
 
 async function showLeadHistory(id, btn) {
@@ -661,6 +804,8 @@ async function loadWaitlist() {
             const key = b.dataset.interest || 'all';
             b.innerHTML = `${key === 'all' ? 'All' : WAITLIST_LABELS[key]}<span class="n">${data.counts[key] || 0}</span>`;
         });
+
+        drawBits('bits-waitlist', ['kit', 'ready', 'either'].map(k => ({ label: WAITLIST_LABELS[k], n: data.counts[k] || 0, lit: true })), 'people');
 
         if (!data.entries.length) {
             list.innerHTML = data.counts.all ? empty('No signups in this group.')
@@ -808,6 +953,9 @@ async function loadReleases() {
         const data = await apiFetch('bp-releases');
         if (!data.success) throw new Error();
         const live = data.releases.find(r => r.is_live);
+        drawBits('bits-bitparty', data.releases.length
+            ? data.releases.slice(0, 5).map(r => ({ label: r.is_live ? 'Live now' : 'Published', n: 1, text: r.version, lit: r.is_live }))
+            : [{ label: 'Releases', n: 0 }]);
         // The database and the files should always agree. If something outside the panel changed the files, say so.
         const mismatch = (live ? live.version : null) !== data.manifest_version;
         warn.hidden = !mismatch;
@@ -865,6 +1013,15 @@ async function loadAvailability() {
         const data = await apiFetch('availability');
         const today = todayISO();
         const rows = data.overrides.filter(o => !o.date || o.date >= today);
+        // The next five weekdays: lit when there's time to book
+        const week = [];
+        for (const d = asDate(today); week.length < 5; d.setDate(d.getDate() + 1)) {
+            if (d.getDay() === 0 || d.getDay() === 6) continue;
+            const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+            const off = rows.some(o => !o.start_time && Number(o.is_blocked) && (o.date ? o.date === iso : Number(o.day_of_week) === d.getDay()));
+            week.push({ label: off ? 'Blocked' : 'Open', n: 1, text: d.toLocaleDateString('en-US', { weekday: 'short' }), lit: !off });
+        }
+        drawBits('bits-availability', week);
         if (!rows.length) {
             list.innerHTML = empty('Nothing blocked.', 'All weekday slots from 9 to 5 are open for booking.');
             return;
@@ -909,11 +1066,12 @@ async function loadClients() {
         plansCache = data.plans;
         const s = data.summary;
 
-        $('cs-active').textContent = data.clients.filter(c => c.status === 'active').length;
         $('cs-mrr').textContent = money(s.mrr);
-        $('cs-open').textContent = s.open_requests;
-        $('cs-overdue').textContent = s.overdue;
-        $('cs-overdue').classList.toggle('is-alert', s.overdue > 0);
+        drawBits('bits-clients', [
+            { label: 'Active clients', n: data.clients.filter(c => c.status === 'active').length, lit: true },
+            { label: 'Awaiting reply', n: s.open_requests - s.overdue },
+            { label: 'Overdue', n: s.overdue },
+        ]);
         $('cs-ontime').textContent = s.on_time_pct === null ? '—' : `${s.on_time_pct}%`;
 
         if (!data.clients.length) {
@@ -1114,11 +1272,17 @@ function syncContactForm() {
     $('kf-follow-field').hidden = outcome === 'do_not_contact' || outcome === 'not_interested';
 }
 contactForm.elements.outcome.addEventListener('change', syncContactForm);
+contactForm.querySelectorAll('[data-follow]').forEach(b => b.addEventListener('click', () => {
+    const d = asDate(todayISO());
+    d.setDate(d.getDate() + Number(b.dataset.follow));
+    while (d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() + 1);   // weekends move to Monday
+    contactForm.elements.follow_up.value = d.toISOString().slice(0, 10);
+}));
 
 function openLeadDialog(id) {
     leadForm.reset();
     leadForm.querySelector('.dialog-error').hidden = true;
-    const l = id ? leadsCache.find(x => x.id == id) : null;
+    const l = id ? leadById(id) : null;
     $('lead-dialog-title').textContent = l ? 'Edit lead' : 'Add lead';
     const f = leadForm.elements;
     f.id.value = l ? l.id : '';
@@ -1128,16 +1292,18 @@ function openLeadDialog(id) {
     leadDialog.showModal();
 }
 
-function openLeadSubDialog(dialog, form, titleId, id) {
+function openLeadSubDialog(dialog, form, titleId, id, outcome) {
     form.reset();
     form.querySelector('.dialog-error').hidden = true;
     form.elements.lead_id.value = id;
-    const l = leadsCache.find(x => x.id == id);
+    const l = leadById(id);
     $(titleId).textContent = l ? l.business : '';
     if (form === findingForm) {
         form.elements.url.value = l ? (l.website || '') : '';
         form.elements.checked_at.value = todayISO();
     } else {
+        if (outcome) form.elements.outcome.value = outcome;
+        if (l && !l.phone && l.email) form.elements.method.value = 'email';
         syncContactForm();
     }
     dialog.showModal();
@@ -1266,10 +1432,23 @@ document.addEventListener('click', async (e) => {
             return act(() => post('skip-draft', { id }), 'Skipped');
         case 'draft-sent':
             el.disabled = true;
-            return act(() => post('draft-sent', { id }), 'Logged as sent');
+            return logContact(() => post('draft-sent', { id }), 'Logged as sent');
 
         case 'lead-edit': return openLeadDialog(id);
-        case 'lead-contact': return openLeadSubDialog(contactDialog, contactForm, 'contact-dialog-lead', id);
+        case 'lead-contact': return openLeadSubDialog(contactDialog, contactForm, 'contact-dialog-lead', id, el.dataset.outcome);
+        case 'lead-quick':
+            el.disabled = true;
+            return logContact(() => post('log-contact', { lead_id: id, method: 'call', outcome: el.dataset.outcome, follow_up: 'auto' }), LEAD_OUTCOME_LABELS[el.dataset.outcome]);
+        case 'lead-toggle': {
+            const show = !openLeads.has(id);
+            if (show) openLeads.add(id); else openLeads.delete(id);
+            el.setAttribute('aria-expanded', String(show));
+            el.closest('.row').classList.toggle('is-open', show);
+            $(`lead-more-${id}`).hidden = !show;
+            return;
+        }
+        case 'copy': return copyText(el.dataset.copy, 'Copied');
+        case 'draft-copy': return copyText(fullEmail(draftsCache.find(x => x.id == id)), 'Message copied');
         case 'lead-finding': return openLeadSubDialog(findingDialog, findingForm, 'finding-dialog-lead', id);
         case 'lead-history': return showLeadHistory(id, el);
         case 'finding-delete':
@@ -1279,12 +1458,12 @@ document.addEventListener('click', async (e) => {
             el.disabled = true;
             return act(() => post('lead-to-client', { id }), 'Added to your clients');
         case 'lead-block': {
-            const l = leadsCache.find(x => x.id == id);
+            const l = leadById(id);
             if (!confirm(`Never contact ${l ? l.business : 'this business'} again?\n\nThis can't be undone. The name stays on file so it can't be added again.`)) return;
             return act(() => post('block-lead', { id }), 'Marked do not contact');
         }
         case 'lead-delete': {
-            const l = leadsCache.find(x => x.id == id);
+            const l = leadById(id);
             if (!confirm(`Delete ${l ? l.business : 'this lead'} and its history?\n\nIf they asked not to be contacted, use Do not contact instead, so they can't be added again.`)) return;
             return act(() => post('delete-lead', { id }), 'Lead deleted');
         }

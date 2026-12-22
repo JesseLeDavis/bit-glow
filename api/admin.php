@@ -85,6 +85,7 @@ switch ($action) {
     case 'save-finding':   handleSaveFinding(); break;
     case 'delete-finding': handleDeleteFinding(); break;
     case 'log-contact':    handleLogContact(); break;
+    case 'undo-contact':   handleUndoContact(); break;
     case 'block-lead':     handleBlockLead(); break;
     case 'lead-to-client': handleLeadToClient(); break;
     case 'import-leads':   handleImportLeads(); break;
@@ -156,12 +157,26 @@ function handleStats() {
     $next->execute([$today]);
     $nextBooking = $next->fetch() ?: null;
 
+    // What Jesse has cleared today, across every tab
+    $done = $db->query("SELECT
+        (SELECT COUNT(*) FROM lead_activity WHERE date(created_at) = date('now', 'localtime'))
+      + (SELECT COUNT(*) FROM client_requests WHERE date(replied_at) = date('now', 'localtime'))
+      + (SELECT COUNT(*) FROM bookings WHERE status != 'pending' AND date(updated_at) = date('now', 'localtime'))
+      + (SELECT COUNT(*) FROM contacts WHERE status != 'new' AND date(updated_at) = date('now', 'localtime'))")->fetchColumn();
+
     echo json_encode([
+        'doneToday' => (int)$done,
         'pendingBookings' => (int)$pending,
         'weekBookings' => (int)$weekCount,
         'unreadContacts' => (int)$unread,
         'nextBooking' => $nextBooking
     ]);
+}
+
+/** How many rows a table has in each status, with a zero for any that has none */
+function statusCounts($table, array $statuses) {
+    $rows = getDB()->query("SELECT status, COUNT(*) FROM $table GROUP BY status")->fetchAll(PDO::FETCH_KEY_PAIR);
+    return array_map('intval', array_intersect_key($rows, array_flip($statuses)) + array_fill_keys($statuses, 0));
 }
 
 // ── Bookings ──
@@ -190,7 +205,7 @@ function handleBookings() {
     $stmt->execute($params);
     $bookings = $stmt->fetchAll();
 
-    echo json_encode(['bookings' => $bookings, 'total' => $total, 'page' => $page, 'limit' => $limit]);
+    echo json_encode(['bookings' => $bookings, 'counts' => statusCounts('bookings', ['pending', 'approved', 'completed', 'declined']), 'total' => $total, 'page' => $page, 'limit' => $limit]);
 }
 
 function handleUpdateBooking() {
@@ -301,7 +316,7 @@ function handleContacts() {
     $stmt->execute($params);
     $contacts = $stmt->fetchAll();
 
-    echo json_encode(['contacts' => $contacts, 'total' => $total, 'page' => $page, 'limit' => $limit]);
+    echo json_encode(['contacts' => $contacts, 'counts' => statusCounts('contacts', ['new', 'read', 'archived']), 'total' => $total, 'page' => $page, 'limit' => $limit]);
 }
 
 function handleUpdateContact() {
