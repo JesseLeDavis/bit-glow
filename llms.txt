@@ -4,7 +4,7 @@
 
 ## Projects
 
-- [Bit Party](https://bitglow.tech/bit-party/): A game console the size of a keychain. It makes its own Wi-Fi network (or joins yours), up to 8 people play from their own phones in a web browser with no app, and arcade games show on a TV, laptop or tablet. 26 games: card games, party games and arcade games. Not on sale yet; there is a waitlist on the page. Owners update it from https://bitglow.tech/bit-party/update/ in Chrome or Edge.
+- [Bit Party](https://bitglow.tech/bit-party/): A game console the size of a keychain. It makes its own Wi-Fi network (or joins yours), up to 8 people play from their own phones in a web browser with no app, and arcade games show on a TV, laptop or tablet. 26 games: card games, party games and arcade games. Not on sale yet; there is a waitlist on the page. Owners update it from https://bitglow.tech/bit-party/update/ in Firefox, Chrome or Edge, with a step-by-step guide at https://bitglow.tech/bit-party/how-to-update/.
 - [Caneeli Designs](https://caneelidesigns.com): A complete online shop for a studio that makes stained glass lamps, ceramic lighting and salmon-themed pieces, with Stripe checkout and a private admin panel for orders, products and pre-orders.
 
 ## Web design services

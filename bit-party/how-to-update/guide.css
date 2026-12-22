@@ -1,0 +1,85 @@
+/* The Bit Party update guide. Loads after styles.css and bit-party.css and uses their colors and buttons.
+   Every step is a row: what to do on the left, what you'll see on the right. */
+
+.ug section { padding: 0; }
+.ug h1, .ug h2, .ug h3 { max-width: none; color: var(--text); text-wrap: balance; }
+.ug p, .ug li { color: var(--text-2); }
+.ug p { text-wrap: pretty; }
+.ug b { color: var(--text); font-weight: 600; }
+.ug [hidden] { display: none; }
+.ug-name { color: var(--gold); font-weight: 600; overflow-wrap: anywhere; }
+
+/* Opening */
+.ug-hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 340px); gap: 64px; align-items: center; padding: 72px 0 64px; }
+.ug-hero h1 { font-size: clamp(2.3rem, 4.8vw, 3.5rem); line-height: 1.06; letter-spacing: -0.035em; font-weight: 800; }
+.ug-hero p { margin-top: 20px; max-width: 34rem; font-size: 1.15rem; line-height: 1.6; }
+.ug-hero img { width: 100%; height: auto; }
+
+.ug-device { margin-bottom: 40px; padding: 16px 22px; background: #2a1322; border-radius: 12px; }
+.ug-device p { color: var(--text); }
+
+.ug section.ug-need { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 48px; padding: 32px 0; border-block: 1px solid var(--border); }
+.ug-need h3 { font-size: 1.02rem; font-weight: 700; }
+.ug-need p { margin-top: 6px; font-size: 0.97rem; line-height: 1.6; }
+
+/* Steps */
+.ug-step { padding: 72px 0; border-bottom: 1px solid var(--border); }
+.ug-row { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 8fr); gap: 32px 64px; align-items: center; }
+.ug-row + .ug-row { margin-top: 32px; }
+.ug-text h2 { font-size: clamp(1.45rem, 2.4vw, 1.8rem); line-height: 1.2; letter-spacing: -0.025em; font-weight: 700; }
+.ug-text h2 span { display: block; margin-bottom: 10px; font-size: 1rem; letter-spacing: 0; font-weight: 600; color: var(--gold); }
+.ug-text h3 { font-size: 1.12rem; line-height: 1.4; font-weight: 700; }
+.ug-text p { margin-top: 12px; }
+.ug-text .btn { margin-top: 22px; }
+
+/* The panel each picture sits on. Pictures are 2x, so half their pixel width is life size. */
+.ug-shot { display: grid; place-items: center; min-height: 300px; padding: 40px; background: var(--surface); border-radius: 18px; }
+.ug-shot img { height: auto; max-width: 100%; filter: drop-shadow(0 16px 28px rgba(0, 0, 0, 0.45)); }
+
+/* Browser messages in step 3 */
+.ug-intro { max-width: 44rem; }
+.ug-pick { margin-top: 32px; border: 0; }
+.ug-pick legend { margin-bottom: 12px; font-weight: 600; color: var(--text); }
+.ug-pick div { display: inline-flex; padding: 4px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; }
+.ug-pick label { position: relative; cursor: pointer; }
+.ug-pick input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.ug-pick span { display: block; padding: 10px 22px; border-radius: 8px; font-size: 0.97rem; font-weight: 600; color: var(--text-2); transition: background .15s, color .15s; }
+.ug-pick label:hover span { color: var(--text); }
+.ug-pick input:checked + span { background: var(--accent-fill); color: #fff; }
+.ug-pick input:focus-visible + span { outline: 2px solid var(--ice); outline-offset: 2px; }
+.ug-browser { margin-top: 40px; }
+.ug-browser > h3 { margin-bottom: 6px; font-size: 1.12rem; font-weight: 700; }
+.ug-browser > .ug-row { margin-top: 32px; }
+.ug-tip { margin-top: 40px; max-width: 44rem; }
+
+/* When something goes wrong */
+.ug section.ug-help { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 8fr); gap: 32px 64px; align-items: start; }
+.ug section.ug-help { padding: 80px 0 104px; }
+.ug-help h2 { font-size: clamp(1.45rem, 2.4vw, 1.8rem); line-height: 1.2; letter-spacing: -0.025em; font-weight: 700; }
+.ug-help > div > p { margin-top: 12px; }
+.ug-help .faq-list { gap: 0; border-top: 1px solid var(--border); }
+.ug-help .faq-item { background: none; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; }
+.ug-help .faq-item summary { padding: 20px 0; }
+.ug-help .faq-item summary::after { color: var(--text-3); }
+.ug-help .faq-item summary:hover { color: var(--ice); }
+.ug-help .faq-answer { padding: 0 0 28px; }
+.ug-help .faq-answer ol { padding-left: 20px; list-style: decimal; display: grid; gap: 8px; }
+.ug-help .faq-answer * + ol, .ug-help .faq-answer * + p { margin-top: 14px; }
+.ug-help .ug-shot { margin: 18px 0; padding: 28px; min-height: 0; }
+
+@media (max-width: 900px) {
+    .ug-hero { grid-template-columns: 1fr; gap: 28px; padding: 44px 0 44px; }
+    .ug-hero img { max-width: 220px; order: -1; }
+    .ug section.ug-need { grid-template-columns: 1fr; gap: 22px; }
+    .ug-step { padding: 52px 0; }
+    .ug-row, .ug section.ug-help { grid-template-columns: 1fr; gap: 24px; }
+    .ug-row + .ug-row, .ug-browser > .ug-row { margin-top: 44px; }
+    .ug-shot { min-height: 0; padding: 32px 20px; }
+    .ug section.ug-help { padding: 56px 0 72px; }
+}
+@media (max-width: 480px) {
+    .ug-shot { padding: 24px 14px; }
+    .ug-pick div { display: flex; }
+    .ug-pick label { flex: 1; }
+    .ug-pick span { padding: 11px 8px; text-align: center; }
+}
