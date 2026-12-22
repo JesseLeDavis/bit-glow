@@ -18,12 +18,14 @@ BitGlow is Jesse's studio site in Salem, OR (dark theme; mono/terminal styling o
 - `bitparty/`: holds only an `.htaccess` that forwards bitparty.bitglow.tech (a Hostinger subdomain whose folder is `/public_html/bitparty`) and old `/bitparty/` links to `/bit-party/`, keeping the rest of the path. Don't put pages here.
 - New or changed CSS/JS gets a `?v=YYYYMMDD` query on its `<link>`/`<script>`, because `.htaccess` lets browsers cache CSS and JS for a month.
 
-**Admin Panel** (`manage-bitglow.html`, `admin.js`, `admin.css`): Protected admin interface with a sidebar (a top bar on phones) and hash-routed views: Today (everything waiting on Jesse plus upcoming calls), Calls, Messages, Clients (care plans, request deadlines, time logged), Availability, Bit Party (publish firmware releases and roll back) and the Bit Party waitlist (with a CSV download); the last two are in Bit Party's violet. Uses the same tokens and fonts as `styles.css` but doesn't load it. Row buttons use `data-act` attributes handled by one click listener in `admin.js`. Not indexed by search engines. Authenticates via `/api/admin.php`.
+**Admin Panel** (`manage-bitglow.html`, `admin.js`, `admin.css`): Protected admin interface with a sidebar (a top bar on phones) and hash-routed views: Today (everything waiting on Jesse plus upcoming calls), Calls, Messages, Leads (possible website clients: site problems with the page and date they were seen, contact log, follow-ups, CSV import), Clients (care plans, request deadlines, time logged), Availability, Bit Party (publish firmware releases and roll back) and the Bit Party waitlist (with a CSV download); the last two are in Bit Party's violet. Uses the same tokens and fonts as `styles.css` but doesn't load it. Row buttons use `data-act` attributes handled by one click listener in `admin.js`. Not indexed by search engines. Authenticates via `/api/admin.php`.
 
 **PHP API** (`/api/`) — Backend, deployed on Hostinger:
 - `admin.php` — Admin panel endpoints (login, booking management)
 - `clients.php` — Client & care plan tracker (clients, support requests with business-hour reply deadlines, time logged against plan allowances). Plan prices/allowances live in `CARE_PLANS` here; tables auto-create on first admin request
 - `bitparty.php` — Bit Party firmware releases (check an uploaded zip, publish, make live, delete). Included by `admin.php`, which does the auth. Releases are recorded in the `bitparty_releases` table
+- `leads.php` — Leads, their website problems and contact log. Included by `admin.php`, which does the auth. A lead marked "do not contact" is kept so the business can't be added again, and can't be edited or deleted. Lead contact details never go in the repo: load them with Import CSV
+- `agent.php` — The morning lead agent's own endpoint, with its own key (`LEAD_AGENT_KEY_HASH` in `config.php`; off when that's missing) and daily limits. It can add leads, recheck findings, set the call list and draft emails, and nothing else. Its instructions are in `docs/LEAD_AGENT.md`
 - `schedule.php` — Public scheduling/booking endpoints
 - `waitlist.php` — Public Bit Party waitlist signup (email + kit/ready/not sure, honeypot, 20 per IP per 15 min). Rows land in the `waitlist` table
 - `auth.php` — JWT authentication middleware
@@ -46,7 +48,7 @@ Bit Party releases (`bit-party/update/manifest.json` and `firmware/`) are also g
 ## Environment Variables
 
 **PHP** — `api/config.php` (not in repo, must exist on server):
-Contains admin password hash, JWT secret, scheduling config, and database path.
+Contains admin password hash, JWT secret, scheduling config, and database path. Optional: `LEAD_AGENT_KEY_HASH` (SHA-256 of the lead agent's key) and `OUTREACH_ADDRESS` (postal address for the footer of outreach emails).
 
 ## Manual Testing
 

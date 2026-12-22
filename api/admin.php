@@ -20,6 +20,7 @@
  *
  * Client & care plan tracker endpoints: see clients.php
  * Bit Party firmware release endpoints: see bitparty.php
+ * Lead endpoints: see leads.php
  */
 
 require_once __DIR__ . '/db.php';
@@ -27,6 +28,7 @@ require_once __DIR__ . '/auth.php';
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/clients.php';
 require_once __DIR__ . '/bitparty.php';
+require_once __DIR__ . '/leads.php';
 
 header('Content-Type: application/json');
 // No CORS headers: the site and admin panel call this endpoint same-origin.
@@ -44,6 +46,7 @@ if ($action === 'login') { handleLogin(); exit(); }
 // Protected routes
 requireAdmin();
 clientsMigrate();
+leadsMigrate();
 
 switch ($action) {
     case 'verify':       echo json_encode(['valid' => true]); break;
@@ -75,6 +78,20 @@ switch ($action) {
     case 'bp-publish':        handleBpPublish(); break;
     case 'bp-make-live':      handleBpMakeLive(); break;
     case 'bp-delete-release': handleBpDeleteRelease(); break;
+    case 'leads':          handleLeads(); break;
+    case 'lead-history':   handleLeadHistory(); break;
+    case 'save-lead':      handleSaveLead(); break;
+    case 'delete-lead':    handleDeleteLead(); break;
+    case 'save-finding':   handleSaveFinding(); break;
+    case 'delete-finding': handleDeleteFinding(); break;
+    case 'log-contact':    handleLogContact(); break;
+    case 'block-lead':     handleBlockLead(); break;
+    case 'lead-to-client': handleLeadToClient(); break;
+    case 'import-leads':   handleImportLeads(); break;
+    case 'lead-drafts':    handleLeadDrafts(); break;
+    case 'save-draft':     handleSaveDraft(); break;
+    case 'skip-draft':     handleSkipDraft(); break;
+    case 'draft-sent':     handleDraftSent(); break;
     default:
         http_response_code(400);
         echo json_encode(['success' => false, 'error' => 'Invalid action']);

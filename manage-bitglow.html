@@ -9,7 +9,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
     <link rel="icon" type="image/svg+xml" href="/assets/logo.svg">
-    <link rel="stylesheet" href="/admin.css?v=20261217">
+    <link rel="stylesheet" href="/admin.css?v=20261222">
 </head>
 <body>
 
@@ -41,6 +41,7 @@
                 <a href="#today" data-view="today">Today <span class="count" id="count-today" hidden></span></a>
                 <a href="#bookings" data-view="bookings">Calls <span class="count" id="count-bookings" hidden></span></a>
                 <a href="#messages" data-view="messages">Messages <span class="count" id="count-messages" hidden></span></a>
+                <a href="#leads" data-view="leads">Leads <span class="count" id="count-leads" hidden></span></a>
                 <a href="#clients" data-view="clients">Clients <span class="count" id="count-clients" hidden></span></a>
                 <a href="#availability" data-view="availability">Availability</a>
                 <a href="#bitparty" data-view="bitparty" class="nav-bp">Bit Party</a>
@@ -121,6 +122,54 @@
                 </div>
                 <div class="panel"><div id="messages-list" class="rows"></div></div>
                 <div id="messages-pagination" class="pager"></div>
+            </section>
+
+            <!-- ── Leads ── -->
+            <section class="view" id="view-leads" hidden>
+                <header class="view-head">
+                    <div>
+                        <h1>Leads</h1>
+                        <p class="view-sub">Businesses that might need a website, what's wrong with their current one, and who to contact next.</p>
+                    </div>
+                    <div class="head-actions">
+                        <button type="button" class="btn btn-ghost" id="import-leads-btn">Import CSV</button>
+                        <input type="file" id="leads-csv" accept=".csv,text/csv" hidden>
+                        <button type="button" class="btn btn-primary" id="new-lead-btn">Add lead</button>
+                    </div>
+                </header>
+
+                <dl class="ledger">
+                    <div><dt>Not contacted yet</dt><dd id="ls-new">—</dd></div>
+                    <div><dt>Follow-ups due</dt><dd id="ls-due">—</dd></div>
+                    <div><dt>Talking</dt><dd id="ls-talking">—</dd></div>
+                    <div><dt>Became clients</dt><dd id="ls-won">—</dd></div>
+                </dl>
+
+                <p class="agent-run" id="agent-run" hidden></p>
+
+                <div class="panel" id="calls-panel" hidden>
+                    <div class="panel-head"><h2>Call today</h2></div>
+                    <div id="calls-list" class="rows"></div>
+                </div>
+
+                <div class="panel" id="drafts-panel" hidden>
+                    <div class="panel-head"><h2>Emails to check</h2></div>
+                    <p class="release-note in-panel" id="drafts-note" hidden>Add your mailing address as OUTREACH_ADDRESS in api/config.php before sending any of these. US law requires it in marketing email.</p>
+                    <div id="drafts-list" class="rows"></div>
+                </div>
+
+                <p class="release-note" id="import-result" role="status" hidden></p>
+
+                <div class="toolbar">
+                    <div class="seg" id="lead-filters" role="group" aria-label="Filter leads">
+                        <button type="button" class="active" data-status="open">Open</button>
+                        <button type="button" data-status="due">Follow-ups due</button>
+                        <button type="button" data-status="won">Became clients</button>
+                        <button type="button" data-status="closed">Closed</button>
+                        <button type="button" data-status="all">All</button>
+                    </div>
+                </div>
+                <div class="panel"><div id="leads-list" class="rows"></div></div>
             </section>
 
             <!-- ── Clients ── -->
@@ -318,6 +367,100 @@
         </form>
     </dialog>
 
+    <dialog id="lead-dialog" class="dialog">
+        <form id="lead-form" method="dialog">
+            <h2 id="lead-dialog-title">Add lead</h2>
+            <input type="hidden" name="id">
+            <div class="pair">
+                <div class="field"><label for="lf-business">Business</label><input id="lf-business" name="business" required></div>
+                <div class="field"><label for="lf-contact">Contact name</label><input id="lf-contact" name="contact_name"></div>
+            </div>
+            <div class="pair">
+                <div class="field"><label for="lf-email">Email</label><input id="lf-email" name="email" type="email"></div>
+                <div class="field"><label for="lf-phone">Phone</label><input id="lf-phone" name="phone" type="tel"></div>
+            </div>
+            <div class="field"><label for="lf-website">Website</label><input id="lf-website" name="website" placeholder="https://"></div>
+            <div class="pair">
+                <div class="field"><label for="lf-industry">Type of business</label><input id="lf-industry" name="industry" placeholder="Roofing"></div>
+                <div class="field"><label for="lf-city">City</label><input id="lf-city" name="city" placeholder="Salem OR"></div>
+            </div>
+            <div class="pair">
+                <div class="field"><label for="lf-priority">Priority</label>
+                    <select id="lf-priority" name="priority"><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select>
+                </div>
+                <div class="field"><label for="lf-status">Status</label>
+                    <select id="lf-status" name="status"><option value="new">Not contacted</option><option value="contacted">Contacted</option><option value="talking">Talking</option><option value="won">Became a client</option><option value="passed">Not a fit</option></select>
+                </div>
+            </div>
+            <div class="pair">
+                <div class="field"><label for="lf-offer">What to offer</label><input id="lf-offer" name="offer" placeholder="Fix-up, $400–900"></div>
+                <div class="field"><label for="lf-follow">Follow up on</label><input id="lf-follow" name="follow_up" type="date"></div>
+            </div>
+            <div class="field"><label for="lf-source">Where you found them</label><input id="lf-source" name="source" placeholder="https://"></div>
+            <div class="field"><label for="lf-notes">Notes</label><textarea id="lf-notes" name="notes" rows="3"></textarea></div>
+            <p class="dialog-error" role="alert" hidden></p>
+            <div class="dialog-actions">
+                <button type="button" class="btn btn-ghost" data-close>Cancel</button>
+                <button type="submit" class="btn btn-primary">Save lead</button>
+            </div>
+        </form>
+    </dialog>
+
+    <dialog id="finding-dialog" class="dialog">
+        <form id="finding-form" method="dialog">
+            <h2>Add a website problem</h2>
+            <p class="dialog-sub" id="finding-dialog-lead"></p>
+            <input type="hidden" name="lead_id">
+            <div class="field"><label for="ff-finding">What's wrong?</label><input id="ff-finding" name="finding" required placeholder="The contact button doesn't go anywhere"></div>
+            <div class="field"><label for="ff-url">Page you saw it on</label><input id="ff-url" name="url" placeholder="https://"></div>
+            <div class="field"><label for="ff-checked">Checked on</label><input id="ff-checked" name="checked_at" type="date" required></div>
+            <p class="dialog-error" role="alert" hidden></p>
+            <div class="dialog-actions">
+                <button type="button" class="btn btn-ghost" data-close>Cancel</button>
+                <button type="submit" class="btn btn-primary">Save</button>
+            </div>
+        </form>
+    </dialog>
+
+    <dialog id="contact-dialog" class="dialog">
+        <form id="contact-form" method="dialog">
+            <h2>Log contact</h2>
+            <p class="dialog-sub" id="contact-dialog-lead"></p>
+            <input type="hidden" name="lead_id">
+            <div class="pair">
+                <div class="field"><label for="kf-method">How</label>
+                    <select id="kf-method" name="method"><option value="call">Call</option><option value="email">Email</option><option value="in_person">In person</option><option value="other">Other</option></select>
+                </div>
+                <div class="field"><label for="kf-outcome">How it went</label>
+                    <select id="kf-outcome" name="outcome"><option value="no_answer">No answer</option><option value="message_left">Left a message</option><option value="sent">Sent an email or message</option><option value="interested">Interested</option><option value="not_interested">Not interested</option><option value="do_not_contact">Asked not to be contacted</option></select>
+                </div>
+            </div>
+            <p class="release-note" id="contact-block-note" hidden>This blocks the business for good. It can't be undone.</p>
+            <div class="field"><label for="kf-note">Notes</label><textarea id="kf-note" name="note" rows="3"></textarea></div>
+            <div class="field" id="kf-follow-field"><label for="kf-follow">Follow up on <span class="opt">optional</span></label><input id="kf-follow" name="follow_up" type="date"></div>
+            <p class="dialog-error" role="alert" hidden></p>
+            <div class="dialog-actions">
+                <button type="button" class="btn btn-ghost" data-close>Cancel</button>
+                <button type="submit" class="btn btn-primary">Save</button>
+            </div>
+        </form>
+    </dialog>
+
+    <dialog id="draft-dialog" class="dialog">
+        <form id="draft-form" method="dialog">
+            <h2>Edit email</h2>
+            <p class="dialog-sub" id="draft-dialog-lead"></p>
+            <input type="hidden" name="id">
+            <div class="field"><label for="df-subject">Subject</label><input id="df-subject" name="subject" required></div>
+            <div class="field"><label for="df-body">Message</label><textarea id="df-body" name="body" rows="12" required></textarea></div>
+            <p class="dialog-error" role="alert" hidden></p>
+            <div class="dialog-actions">
+                <button type="button" class="btn btn-ghost" data-close>Cancel</button>
+                <button type="submit" class="btn btn-primary">Save email</button>
+            </div>
+        </form>
+    </dialog>
+
     <dialog id="request-dialog" class="dialog">
         <form id="request-form" method="dialog">
             <h2>Log a request</h2>
@@ -359,6 +502,6 @@
 
     <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-    <script src="/admin.js?v=20261217"></script>
+    <script src="/admin.js?v=20261222"></script>
 </body>
 </html>
