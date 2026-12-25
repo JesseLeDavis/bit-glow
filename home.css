@@ -95,6 +95,25 @@
 .dw-day .phone-icons [stroke] { stroke: #2b2822; }
 .dw-day .phone-home { background: rgba(43, 40, 34, 0.75); }
 
+/* day turns to night and back: the app's red night screens fade in over the green ones, and the light on the floor follows */
+.dw-nightfall { position: absolute; inset: 0; opacity: 0; animation: dw-nightfall 14s ease-in-out infinite; }
+.dw-day .dw-nightfall .phone-status { background: #2c1614; color: #ff9a84; }
+.dw-day .dw-nightfall .phone-icons g { fill: #ff9a84; }
+.dw-day .dw-nightfall .phone-icons [stroke] { stroke: #ff9a84; }
+.dw-day .phone-home { animation: dw-home 14s ease-in-out infinite; }
+.dw-phones::after {
+    content: ''; position: absolute; left: -8%; right: -8%; bottom: 0; height: 190px; opacity: 0;
+    background: #081208 url(/assets/dreamward/light-night.svg) center / 100% 100% no-repeat;
+    animation: dw-nightfall 14s ease-in-out infinite;
+}
+.dw-phones .phone { z-index: 1; }
+.dw-phones .dw-front { z-index: 2; }
+@keyframes dw-nightfall { 0%, 42% { opacity: 0; } 50%, 92% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes dw-home { 0%, 42%, 100% { background: rgba(43, 40, 34, 0.75); } 50%, 92% { background: rgba(255, 154, 132, 0.7); } }
+@media (prefers-reduced-motion: reduce) {
+    .dw-nightfall, .dw-phones::after, .dw-day .phone-home { animation: none; }
+}
+
 /* ── Web design ── */
 
 .webdesign { padding: 96px 0; }
@@ -136,7 +155,7 @@
     /* two phones, big enough to read */
     .dw-report { display: none; }
     .dw-phones { padding-bottom: 28px; }
-    .dw-phones::before { height: 120px; }
+    .dw-phones::before, .dw-phones::after { height: 120px; }
     .dw-front { grid-column: 44 / 101; }
     .dw-night { grid-column: 1 / 51; margin-bottom: 20px; }
     .confetti { width: 80px; top: 16px; right: 16px; }
