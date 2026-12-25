@@ -64,6 +64,37 @@
     box-shadow: 0 24px 48px -18px rgba(60, 40, 20, 0.55);
 }
 
+/* Dreamward: the green LCD from the app, with the app icon's light falling across the floor under the phones */
+.p-dreamward { background: #081208; border: 1px solid #1d3a1e; color: #e4f6dc; padding-bottom: 0; }
+.p-dreamward .p-copy { padding-bottom: 64px; }
+.p-dreamward .p-copy > p { color: #a9c9a0; }
+.p-dreamward .dw-brand { display: flex; align-items: center; gap: 14px; margin: 0 0 22px; }
+.dw-icon { width: 44px; height: 44px; border-radius: 10px; border: 1px solid #2c5229; }
+.dw-wordmark { width: 190px; height: auto; }
+.p-dreamward .pixel-list { color: #cfe8c6; }
+.p-dreamward .pixel-list li::before { background: #a8e890; }
+.p-dreamward .p-copy > .dw-status { margin-top: 26px; font-size: 0.95rem; }
+.dw-status b { color: #a8e890; font-weight: 700; }
+
+/* three phones: the logbook in front, night capture and a report behind it */
+.dw-phones { position: relative; align-self: end; display: grid; grid-template-columns: repeat(100, 1fr); align-items: end; padding-bottom: 44px; }
+.dw-phones::before {
+    content: ''; position: absolute; left: -8%; right: -8%; bottom: 0; height: 190px;
+    background: url(/assets/dreamward/light.svg) center / 100% 100% no-repeat;
+}
+.dw-phones .phone { position: relative; grid-row: 1; filter: drop-shadow(0 18px 24px rgba(0, 0, 0, 0.7)); }
+.dw-night { grid-column: 1 / 38; margin-bottom: 26px; }
+.dw-report { grid-column: 64 / 101; margin-bottom: 26px; }
+.dw-front { grid-column: 26 / 76; }
+
+/* the status bar takes the color of the recorder's case */
+.dw-night .phone-screen, .dw-night .phone-status { background: #0e0303; }
+.dw-day .phone-screen { background: #c9c3b3; }
+.dw-day .phone-status { background: #e2ddd0; color: #2b2822; }
+.dw-day .phone-icons g { fill: #2b2822; }
+.dw-day .phone-icons [stroke] { stroke: #2b2822; }
+.dw-day .phone-home { background: rgba(43, 40, 34, 0.75); }
+
 /* ── Web design ── */
 
 .webdesign { padding: 96px 0; }
@@ -90,6 +121,8 @@
 @media (max-width: 960px) {
     .project, .p-caneeli { grid-template-columns: 1fr; gap: 40px; padding: 48px 36px; }
     .p-caneeli .p-media { order: 2; }
+    .p-dreamward, .p-dreamward .p-copy { padding-bottom: 0; }
+    .dw-phones { width: 100%; max-width: 620px; margin: 0 auto; }
     .wd-grid { grid-template-columns: 1fr; gap: 36px; }
 }
 
@@ -98,6 +131,14 @@
     .project, .p-caneeli { padding: 36px 20px 32px; border-radius: 18px; gap: 32px; }
     .project + .project { margin-top: 20px; }
     .bp-wordmark { width: 162px; }
+    .p-dreamward { padding-bottom: 0; }
+    .dw-wordmark { width: 160px; }
+    /* two phones, big enough to read */
+    .dw-report { display: none; }
+    .dw-phones { padding-bottom: 28px; }
+    .dw-phones::before { height: 120px; }
+    .dw-front { grid-column: 44 / 101; }
+    .dw-night { grid-column: 1 / 51; margin-bottom: 20px; }
     .confetti { width: 80px; top: 16px; right: 16px; }
     .p-actions .btn { flex: 1 1 auto; }
     .wd-facts li { grid-template-columns: 1fr; gap: 2px; }

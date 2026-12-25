@@ -6,6 +6,7 @@
 
 - [Bit Party](https://bitglow.tech/bit-party/): A game console the size of a keychain. It makes its own Wi-Fi network (or joins yours), up to 8 people play from their own phones in a web browser with no app, and arcade games show on a TV, laptop or tablet. 26 games: card games, party games and arcade games. Not on sale yet; there is a waitlist on the page. Owners update it from https://bitglow.tech/bit-party/update/ in Firefox, Chrome or Edge, with a step-by-step guide at https://bitglow.tech/bit-party/how-to-update/.
 - [Caneeli Designs](https://caneelidesigns.com): A complete online shop for a studio that makes stained glass lamps, ceramic lighting and salmon-themed pieces, with Stripe checkout and a private admin panel for orders, products and pre-orders.
+- Dreamward: A dream journal app for people practicing lucid dreaming and astral travel, styled as a 90s cassette recorder. Hold one key to whisper a dream at night, then turn it into a full report in the morning. Tracks recurring dream characters, with stats and search. Dreams are stored on the phone. Designed for iPhone and Android, built with Flutter and SQLite. In development and testing: not released, and there is no download yet.
 
 ## Web design services
 
